@@ -1,17 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
-import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader, BottomNav, C, CTA, Icon, Pill, Row, Scroll, Sheet, T } from '../components/kit';
-import { IMG } from '../data/images';
+import { NO_SESSION, fetchFavorites, fetchRecipes, sampleRecipes, setFavorite } from '../lib/recipes';
 
 const border = 'rgba(62,72,79,0.45)';
-export const RECIPES = [
-  { id: 'r1', featured: true, name: 'Mediterranean Lemon Herb Salmon', img: IMG.featured, time: 20, kcal: 485, protein: 42, carbs: 18, fats: 18, tags: ['High Protein', 'Keto'], slot: 'Dinner', label: 'Deficit-Friendly' },
-  { id: 'r2', name: 'Avocado & Poached Egg Toast', img: IMG.toast, time: 12, kcal: 340, protein: 18, carbs: 22, fats: 17, tags: ['Low Calorie (<400)', 'Quick Prep (<15m)'], slot: 'Breakfast', label: 'Breakfast' },
-  { id: 'r3', name: 'Zesty Lime Chicken Quinoa', img: IMG.chicken, time: 18, kcal: 520, protein: 46, carbs: 48, fats: 14, tags: ['High Protein'], slot: 'Lunch', label: 'Lunch / Post-WOD' },
-  { id: 'r4', name: 'Blueberry Chia Superfood Parfait', img: IMG.parfait, time: 5, kcal: 290, protein: 15, carbs: 32, fats: 9, tags: ['Low Calorie (<400)', 'Quick Prep (<15m)'], slot: 'Snack', label: 'Snack / Fast Fuel' },
-];
 const SORTS = [['default', 'Featured first'], ['kcalAsc', 'Calories: low to high'], ['kcalDesc', 'Calories: high to low'], ['protein', 'Protein: most first'], ['time', 'Prep time: quickest']];
 const FILTERS = ['All', 'High Protein', 'Keto', 'Low Calorie (<400)', 'Quick Prep (<15m)', 'Vegan'];
 
@@ -22,9 +16,42 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
   const [liked, setLiked] = useState({});
   const [sort, setSort] = useState('default');
   const [sortOpen, setSortOpen] = useState(false);
-  const base = RECIPES.filter((r) => (f === 'All' || r.tags.includes(f)) && r.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const cmp = { kcalAsc: (a, b) => a.kcal - b.kcal, kcalDesc: (a, b) => b.kcal - a.kcal, protein: (a, b) => b.protein - a.protein, time: (a, b) => a.time - b.time }[sort];
-  const list = cmp ? [...base].sort(cmp) : base;
+  const [recipes, setRecipes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [offline, setOffline] = useState(false); // demo account / no session: show sample recipes
+  const [dq, setDq] = useState('');
+  const [reload, setReload] = useState(0);
+
+  // wait 300 ms after typing stops before querying
+  useEffect(() => { const t = setTimeout(() => setDq(q), 300); return () => clearTimeout(t); }, [q]);
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    fetchRecipes({ q: dq, filter: f, sort })
+      .then((rows) => { if (live) { setRecipes(rows); setError(null); setOffline(false); } })
+      .catch((e) => {
+        if (!live) return;
+        setRecipes(sampleRecipes({ q: dq, filter: f, sort }));
+        setOffline(true);
+        setError(e.message === NO_SESSION ? null : e.message || 'Could not load recipes');
+      })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [dq, f, sort, reload]);
+
+  useEffect(() => { fetchFavorites().then((x) => { setLiked(x.like); setSaved(x.save); }).catch(() => {}); }, []);
+
+  const flip = (kind, id) => {
+    const cur = kind === 'like' ? liked : saved;
+    const set = kind === 'like' ? setLiked : setSaved;
+    const on = !cur[id];
+    set((s) => ({ ...s, [id]: on }));
+    setFavorite(id, kind, on).catch(() => set((s) => ({ ...s, [id]: !on }))); // undo if the save failed
+  };
+
+  const list = recipes;
   const feat = sort === 'default' ? list.find((r) => r.featured) : null;
   const rest = feat ? list.filter((r) => !r.featured) : list;
   const add = (r) => onAddRecipe({ meal: r.slot, name: r.name, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fats: r.fats });
@@ -55,6 +82,14 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
             </Pressable>); })}
         </ScrollView>
 
+        {loading && <ActivityIndicator color={C.primary} style={{ marginTop: 20 }} />}
+        {error && (
+          <Pressable onPress={() => setReload((n) => n + 1)} style={{ marginTop: 16, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: border, backgroundColor: C.surface }}>
+            <T w="bold" s={12}>Couldn’t reach the recipe server</T>
+            <T s={11} c={C.onSurfaceVariant} style={{ marginTop: 2 }}>{error} · Showing sample recipes. Tap to retry.</T>
+          </Pressable>
+        )}
+
         {feat && (
           <View style={{ marginTop: 20 }}>
             <Row style={{ justifyContent: 'space-between', marginBottom: 10 }}>
@@ -68,14 +103,14 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
                 <Row style={{ position: 'absolute', top: 12, left: 12, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(13,15,50,0.8)', borderWidth: 1, borderColor: 'rgba(121,209,255,0.4)' }}>
                   <Icon n="star" s={12} c={C.primary} /><T w="bold" s={10} c={C.primary} style={{ marginLeft: 4 }}>Top Chef Pick</T>
                 </Row>
-                <Pressable onPress={() => setSaved((s) => ({ ...s, [feat.id]: !s[feat.id] }))} style={{ position: 'absolute', top: 10, right: 12, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(13,15,50,0.8)', alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable onPress={() => flip('save', feat.id)} style={{ position: 'absolute', top: 10, right: 12, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(13,15,50,0.8)', alignItems: 'center', justifyContent: 'center' }}>
                   <Icon n="bookmark" s={18} c={saved[feat.id] ? C.primary : C.text} />
                 </Pressable>
               </View>
               <View style={{ padding: 16 }}>
                 <T w="bold" s={20} style={{ letterSpacing: -0.3, lineHeight: 25 }}>{feat.name}</T>
                 <Row style={{ marginTop: 8, flexWrap: 'wrap' }}>
-                  <Icon n="schedule" s={14} c={C.outline} /><T s={11} c={C.onSurfaceVariant} style={{ marginLeft: 4, marginRight: 12 }}>{feat.time} min</T>
+                  <Icon n="schedule" s={14} c={C.outline} /><T s={11} c={C.onSurfaceVariant} style={{ marginLeft: 4, marginRight: 12 }}>{feat.time ?? '–'} min</T>
                   <Icon n="speed" s={14} c={C.outline} /><T s={11} c={C.onSurfaceVariant} style={{ marginLeft: 4, marginRight: 12 }}>Easy Prep</T>
                   <Pill><T w="bold" s={10} c={C.primary}>{feat.label}</T></Pill>
                 </Row>
@@ -100,12 +135,12 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
           <Row key={r.id} style={{ alignItems: 'flex-start', padding: 12, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: border, marginBottom: 12 }}>
             <View style={{ width: 92, height: 92, borderRadius: 14, overflow: 'hidden', backgroundColor: C.surfaceHigh }}>
               <Image source={{ uri: r.img }} style={{ width: 92, height: 92 }} />
-              <View style={{ position: 'absolute', left: 6, bottom: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(13,15,50,0.85)' }}><T w="bold" s={9} c={C.text}>{r.time} min</T></View>
+              <View style={{ position: 'absolute', left: 6, bottom: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(13,15,50,0.85)' }}><T w="bold" s={9} c={C.text}>{r.time ?? '–'} min</T></View>
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <T w="bold" s={14} style={{ flex: 1, lineHeight: 18 }}>{r.name}</T>
-                <Pressable onPress={() => setLiked((s) => ({ ...s, [r.id]: !s[r.id] }))} hitSlop={8}><Icon n="favorite" s={17} c={liked[r.id] ? '#ff7a90' : C.outline} style={{ marginLeft: 6 }} /></Pressable>
+                <Pressable onPress={() => flip('like', r.id)} hitSlop={8}><Icon n="favorite" s={17} c={liked[r.id] ? '#ff7a90' : C.outline} style={{ marginLeft: 6 }} /></Pressable>
               </Row>
               <Row style={{ marginTop: 4 }}><T w="bold" s={12} c={C.primary}>{r.kcal} kcal</T><T s={11} c={C.outline}>  •  {r.protein}g P  {r.carbs}g C</T></Row>
               <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
@@ -117,7 +152,7 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
             </View>
           </Row>
         ))}
-        {!list.length && <View style={{ alignItems: 'center', padding: 30 }}><Icon n="search" s={30} c={C.outline} /><T s={13} c={C.onSurfaceVariant} style={{ marginTop: 8, textAlign: 'center' }}>No recipes match “{q || f}”. Try another filter.</T></View>}
+        {!loading && !list.length && <View style={{ alignItems: 'center', padding: 30 }}><Icon n="search" s={30} c={C.outline} /><T s={13} c={C.onSurfaceVariant} style={{ marginTop: 8, textAlign: 'center' }}>No recipes match “{q || f}”. Try another filter.</T></View>}
 
         <Row style={{ padding: 14, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: border, marginTop: 4, justifyContent: 'space-between' }}>
           <Row style={{ flex: 1 }}>
