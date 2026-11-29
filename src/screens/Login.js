@@ -7,9 +7,8 @@ import { Backdrop, C, CTA, Icon, IconBox, Pill, Row, Sheet, T } from '../compone
 import { PasswordMeter, checkPassword } from '../components/PasswordMeter';
 import { resetWithCode, sendReset } from '../lib/auth';
 import { signInWithProvider } from '../lib/socialAuth';
+import FeedbackSheet from './Feedback';
 
-const AREAS = ['Nutrition Logging', 'Recipe Sync', 'Analytics', 'General Bug', 'UI Design'];
-const RATING = ['', 'Poor', 'Fair', 'Good', 'Great', 'Radiant'];
 const border = 'rgba(62,72,79,0.55)';
 
 export default function Login({ onLogin, onSignUp, onSocial }) {
@@ -194,58 +193,6 @@ function ForgotSheet({ visible, onClose, initial }) {
             <CTA title={busy ? 'Sending…' : 'Send Code'} icon="send" onPress={send} disabled={busy} style={{ flex: 1.2 }} />
           </Row>
         </View>
-      )}
-    </Sheet>
-  );
-}
-
-/* ---------------- Feedback ---------------- */
-function FeedbackSheet({ visible, onClose }) {
-  const [stars, setStars] = useState(5);
-  const [areas, setAreas] = useState(['Analytics']);
-  const [text, setText] = useState('');
-  const [done, setDone] = useState(false);
-  const close = () => { setDone(false); onClose(); };
-  const toggle = (a) => setAreas((x) => (x.includes(a) ? x.filter((i) => i !== a) : [...x, a]));
-  return (
-    <Sheet visible={visible} onClose={close}>
-      {done ? (
-        <View style={{ alignItems: 'center', paddingVertical: 8 }}>
-          <IconBox n="check_circle" size={56} s={30} r={28} bg="rgba(85,214,164,0.14)" c={C.green} />
-          <T w="bold" s={20} style={{ marginTop: 12 }}>Feedback Submitted!</T>
-          <T s={13} c={C.onSurfaceVariant} style={{ textAlign: 'center', marginTop: 6, lineHeight: 19 }}>Thank you for your feedback! Your thoughts have been received and help us improve CalorieTracker+.</T>
-          <Row style={{ marginTop: 14, padding: 10, borderRadius: 12, backgroundColor: C.bg, alignSelf: 'stretch', justifyContent: 'space-between' }}><T s={12} c={C.outline}>Confirmation Ref</T><T w="bold" s={12} c={C.primary}>#FB-94821-CT</T></Row>
-          <CTA title="Done" icon={null} onPress={close} style={{ alignSelf: 'stretch', marginTop: 16 }} />
-        </View>
-      ) : (
-        <ScrollView style={{ maxHeight: 560 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Row>
-              <IconBox n="rate_review" size={40} s={20} style={{ borderWidth: 1, borderColor: 'rgba(121,209,255,0.25)' }} />
-              <View style={{ marginLeft: 12 }}><T w="bold" s={18}>Share Your Feedback</T><T s={11} c={C.primary}>CalorieTracker+ Precision Health</T></View>
-            </Row>
-            <Pressable onPress={close} hitSlop={10}><Icon n="close" s={20} c={C.outline} /></Pressable>
-          </Row>
-          <View style={{ height: 1, backgroundColor: 'rgba(62,72,79,0.5)', marginVertical: 14 }} />
-          <Row style={{ justifyContent: 'space-between' }}><T w="semibold" s={13}>Master your tracking experience</T><T w="bold" s={11} c={C.primary}>{stars} / 5 • {RATING[stars]}</T></Row>
-          <Row style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: C.bg, justifyContent: 'space-between' }}>
-            <Row>{[1, 2, 3, 4, 5].map((i) => <Pressable key={i} onPress={() => setStars(i)} hitSlop={4}><Icon n="star" s={30} c={i <= stars ? C.primary : 'rgba(136,146,154,0.4)'} style={{ marginRight: 6 }} /></Pressable>)}</Row>
-            <T s={11} c={C.outline}>Tap to rate</T>
-          </Row>
-          <Row style={{ justifyContent: 'space-between', marginTop: 16 }}><T w="semibold" s={13}>What area are you reviewing?</T><T s={10} c={C.primary}>Select one or more</T></Row>
-          <Row style={{ flexWrap: 'wrap', marginTop: 10 }}>
-            {AREAS.map((a) => { const on = areas.includes(a); return (
-              <Pressable key={a} onPress={() => toggle(a)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, marginRight: 8, marginBottom: 8, borderColor: on ? C.primary : 'rgba(62,72,79,0.6)', backgroundColor: on ? 'rgba(121,209,255,0.14)' : 'transparent' }}>
-                <T w="semibold" s={12} c={on ? C.primary : C.onSurfaceVariant}>{a}</T>
-              </Pressable>); })}
-          </Row>
-          <T w="semibold" s={13} style={{ marginTop: 8, marginBottom: 8 }}>Your Comments & Suggestions</T>
-          <Field multiline value={text} onChangeText={setText} placeholder="Tell us what worked and what didn't..." style={{ marginBottom: 14 }} />
-          <Row style={{ gap: 12 }}>
-            <CTA tone="ghost" title="Cancel" icon={null} onPress={close} style={{ flex: 1 }} />
-            <CTA title="Submit Feedback" icon="send" onPress={() => setDone(true)} style={{ flex: 1.5 }} />
-          </Row>
-        </ScrollView>
       )}
     </Sheet>
   );

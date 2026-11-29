@@ -5,14 +5,17 @@ import { useEffect, useRef, useState } from 'react';
 import { LogBox, Pressable, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import DeleteAccountSheet from './src/components/DeleteAccountSheet';
-import { AppHeader, Avatar, BottomNav, C, Card, CTA, HeaderCtx, Icon, Row, Scroll, T } from './src/components/kit';
+import { AppHeader, Avatar, BottomNav, C, Card, CTA, HeaderCtx, Icon, IconBox, Row, Scroll, T } from './src/components/kit';
 import { deleteAccount, ensureProfile, signInWithEmail, signOut, signUpWithEmail, toUser } from './src/lib/auth';
 import { calcGoal } from './src/lib/calories';
 import { playNotify } from './src/lib/sounds';
 import { supabase } from './src/lib/supabase';
+import Admin from './src/screens/Admin';
 import Analytics from './src/screens/Analytics';
 import Dashboard from './src/screens/Dashboard';
 import { GoalHit, Overdraft, QuickAdd } from './src/screens/Dialogs';
+import FeedbackSheet from './src/screens/Feedback';
+import Inquiry from './src/screens/Inquiry';
 import Login from './src/screens/Login';
 import Recipes from './src/screens/Recipes';
 import { SignUp1, SignUp2 } from './src/screens/SignUp';
@@ -55,6 +58,15 @@ function Toast({ toast, onClose }) {
 
 function Profile({ user, goal, photo, onPick, onRemovePhoto, tab, onTab, onSignOut, onDeleteAccount, onPreviewOverdraft, onPreviewGoal }) {
   const [delOpen, setDelOpen] = useState(false);
+  const [sheet, setSheet] = useState(null); // 'feedback' | 'inquiry' | 'admin'
+  const isAdmin = user.role === 'admin';
+  const row = (icon, title, sub, onPress, last) => (
+    <Pressable key={title} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: last ? 0 : 1, borderColor: 'rgba(62,72,79,0.4)', opacity: pressed ? 0.7 : 1 })}>
+      <IconBox n={icon} size={38} s={19} r={19} />
+      <View style={{ flex: 1, marginLeft: 12 }}><T w="bold" s={14}>{title}</T><T s={11} c={C.onSurfaceVariant}>{sub}</T></View>
+      <Icon n="chevron_right" s={20} c={C.outline} />
+    </Pressable>
+  );
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <SafeAreaView edges={['top']} style={{ backgroundColor: C.bg }}><AppHeader /></SafeAreaView>
@@ -69,6 +81,12 @@ function Profile({ user, goal, photo, onPick, onRemovePhoto, tab, onTab, onSignO
         <Card style={{ padding: 16, marginBottom: 16 }}>
           <Row style={{ justifyContent: 'space-between' }}><T s={13} c={C.onSurfaceVariant}>Daily calorie goal</T><T w="bold" s={14} c={C.primary}>{goal.toLocaleString('en-US')} kcal</T></Row>
         </Card>
+        <Card style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2, marginBottom: 16 }}>
+          <T w="bold" s={13}>Help & Support</T>
+          {row('rate_review', 'Send Feedback', 'Rate the app and tell us what to improve', () => setSheet('feedback'), false)}
+          {row('help', 'Ask a Question', 'Message our team and read the replies', () => setSheet('inquiry'), !isAdmin)}
+          {isAdmin ? row('admin_panel_settings', 'Admin Dashboard', 'Monitor users, feedback and questions', () => setSheet('admin'), true) : null}
+        </Card>
         <Card style={{ padding: 16, marginBottom: 16 }}>
           <T w="bold" s={13} style={{ marginBottom: 10 }}>Preview dialogs</T>
           <CTA tone="ghost" title="Calorie Overdraft" icon="warning" onPress={onPreviewOverdraft} style={{ marginBottom: 10 }} />
@@ -80,6 +98,9 @@ function Profile({ user, goal, photo, onPick, onRemovePhoto, tab, onTab, onSignO
         </Pressable>
       </Scroll>
       <BottomNav active={tab} onChange={onTab} />
+      <FeedbackSheet visible={sheet === 'feedback'} onClose={() => setSheet(null)} />
+      <Inquiry visible={sheet === 'inquiry'} onClose={() => setSheet(null)} user={user} />
+      {isAdmin ? <Admin visible={sheet === 'admin'} onClose={() => setSheet(null)} /> : null}
       <DeleteAccountSheet visible={delOpen} onClose={() => setDelOpen(false)}
         onConfirm={async () => { await onDeleteAccount(); setDelOpen(false); }} />
     </View>
@@ -320,6 +341,32 @@ export default function App() {
     if (consumed + p.kcal <= goal) { setPending(null); commit(p, ['Portion adjusted', 'Logged at 75% to stay within your target.']); } else setPending(p);
   };
 
+  // ----- meal history: edit / delete a logged meal -----
+  const MEAL_SLOTS = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
+  const updateMeal = async (id, m) => {
+    const row = { slot: MEAL_SLOTS.includes(m.meal) ? m.meal : 'Snack', name: m.name, kcal: Math.round(m.kcal), carbs_g: m.carbs || 0, protein_g: m.protein || 0, fats_g: m.fats || 0 };
+    if (uid.current) {
+      const { data, error } = await supabase.from('meals').update(row).eq('id', id).eq('user_id', uid.current).select('id');
+      if (error || !data || data.length === 0) { say('Could not update meal', error ? error.message : 'That meal was not found.'); return false; }
+      setHistory((h) => ({ ...h, meals: h.meals.map((r) => (r.id === id ? { ...r, ...row } : r)) }));
+    }
+    setMeals((x) => x.map((i) => (i.id === id ? { ...i, meal: row.slot, name: row.name, kcal: row.kcal, carbs: row.carbs_g, protein: row.protein_g, fats: row.fats_g } : i)));
+    say('Meal updated', 'Your changes were saved.');
+    return true;
+  };
+  const deleteMeal = async (id) => {
+    if (uid.current) {
+      const { data, error } = await supabase.from('meals').delete().eq('id', id).eq('user_id', uid.current).select('id');
+      if (error || !data || data.length === 0) { say('Could not delete meal', error ? error.message : 'That meal was not found.'); return false; }
+      const gone = history.meals.find((r) => r.id === id);
+      if (gone && !history.meals.some((r) => r.id !== id && r.eaten_on === gone.eaten_on)) setActiveDays((d) => d.filter((k) => k !== gone.eaten_on));
+      setHistory((h) => ({ ...h, meals: h.meals.filter((r) => r.id !== id) }));
+    }
+    setMeals((x) => x.filter((i) => i.id !== id));
+    say('Meal deleted', 'It was removed from your log.');
+    return true;
+  };
+
   // calendar: look at another day's log (read-only; logging only works on today)
   const isToday = viewDay === dayKey();
   const pickDay = (key) => { setViewDay(key); if (uid.current) loadToday(uid.current, key); };
@@ -351,7 +398,7 @@ export default function App() {
           onAddWater={guard((ml) => { setWater((w) => w + ml); saveWater(ml); say('Action confirmed', 'Update saved successfully.'); })}
           onLogMeal={guard(attempt)} onQuickAdd={guard(() => setQuick(true))} />}
         {tab === 'Recipes' && <Recipes {...common} remaining={Math.max(0, goal - consumed)} proteinLeft={proteinLeft} onAddRecipe={guard(attempt)} />}
-        {tab === 'Analytics' && <Analytics {...common} split={split} history={history} live={uid.current ? null : { meals, water }} goal={goal} weight={+user.profile?.weight || null} targetWeight={+user.profile?.target || null} />}
+        {tab === 'Analytics' && <Analytics {...common} split={split} history={history} live={uid.current ? null : { meals, water }} onUpdateMeal={updateMeal} onDeleteMeal={deleteMeal} goal={goal} weight={+user.profile?.weight || null} targetWeight={+user.profile?.target || null} />}
         {tab === 'Profile' && <Profile {...common} user={user} goal={goal} photo={photo} onPick={pickPhoto} onRemovePhoto={() => setPhoto(null)} onSignOut={doSignOut} onDeleteAccount={doDeleteAccount}
           onPreviewOverdraft={() => setPending({ meal: 'Snack', name: 'Late Night Ramen Bowl', kcal: Math.max(goal - consumed, 0) + 180, carbs: 72, protein: 24, fats: 22, sub: 'Tonkotsu Broth • 1 serving (480g)' })}
           onPreviewGoal={() => { setGoalDemo(true); setGoalHit(true); }} />}

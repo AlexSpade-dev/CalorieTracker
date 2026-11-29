@@ -36,6 +36,7 @@ export const toUser = (authUser, p) => ({
   name: String(p?.full_name || authUser.email.split('@')[0]).trim().split(' ')[0],
   goal: p?.daily_goal_kcal || 2200,
   avatar: p?.avatar_url || null,
+  role: p?.role || 'user', // 'admin' unlocks the Admin dashboard (set in Supabase)
   profile: p ? {
     sex: p.sex, age: p.age, height: p.height_cm, weight: p.weight_kg, target: p.target_kg, level: p.activity_level,
     macros: { c: p.macro_carbs_pct, p: p.macro_protein_pct, f: p.macro_fats_pct },
@@ -83,18 +84,6 @@ export async function resetWithCode(email, code, newPassword) {
   const { error: e2 } = await supabase.auth.updateUser({ password: newPassword });
   if (e2) throw e2;
   await supabase.auth.signOut({ scope: 'local' });
-}
-
-// ---- email verification code at sign-up (Supabase "Confirm signup" email must contain {{ .Token }}) ----
-export async function verifySignupCode(email, code) {
-  const { data, error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'signup' });
-  if (error) throw error;
-  return data.user;
-}
-
-export async function resendSignupCode(email) {
-  const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: backUrl() } });
-  if (error) throw error;
 }
 
 export const signOut = () => supabase.auth.signOut();

@@ -3,9 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, Path, Rect, LinearGradient as SG, Text as SText, Stop } from 'react-native-svg';
-import { buildCsv, buildXlsx } from '../lib/xlsxWriter';
-import { saveFile } from '../lib/exportFiles';
 import { AppHeader, Bar, BottomNav, C, CTA, Icon, Pill, Row, Scroll, Sheet, T } from '../components/kit';
+import { saveFile } from '../lib/exportFiles';
+import { buildCsv, buildXlsx } from '../lib/xlsxWriter';
+import MealHistory from './MealHistory';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -260,7 +261,7 @@ function Donut({ size = 128, segs, label, sub }) {
 // ---------------------------------------------------------------------------
 // history = { meals, water, weighIns } rows loaded from Supabase (see App.js)
 // live    = { meals, water } for today, only used when there is no database (demo mode)
-export default function Analytics({ split = { c: 40, p: 30, f: 30 }, tab, onTab, goal = 2200, weight = null, targetWeight = null, baseBurn = 1820, history, live }) {
+export default function Analytics({ split = { c: 40, p: 30, f: 30 }, tab, onTab, goal = 2200, weight = null, targetWeight = null, baseBurn = 1820, history, live, onUpdateMeal, onDeleteMeal }) {
   const todayKey = dayKey();
   const today = parseKey(todayKey);
   const [range, setRange] = useState('Week');
@@ -269,6 +270,7 @@ export default function Analytics({ split = { c: 40, p: 30, f: 30 }, tab, onTab,
   const [report, setReport] = useState(false);
   const [exportMsg, setExportMsg] = useState(null); // { ok, text } shown in the export sheet
   const [exporting, setExporting] = useState(false);
+  const [histOpen, setHistOpen] = useState(false); // meal history screen
   const a = parseKey(anchor);
 
   // ----- per-day totals -----
@@ -279,9 +281,9 @@ export default function Analytics({ split = { c: 40, p: 30, f: 30 }, tab, onTab,
       const d = day(k);
       const slot = SLOTS.includes(meal.meal) ? meal.meal : 'Snack';
       d.kcal += meal.kcal || 0; d.carbs += meal.carbs || 0; d.protein += meal.protein || 0; d.fats += meal.fats || 0;
-      d.meals.push({ meal: slot, name: meal.name, kcal: meal.kcal || 0, carbs: meal.carbs || 0, protein: meal.protein || 0, fats: meal.fats || 0 });
+      d.meals.push({ id: meal.id, meal: slot, name: meal.name, kcal: meal.kcal || 0, carbs: meal.carbs || 0, protein: meal.protein || 0, fats: meal.fats || 0 });
     };
-    (history?.meals || []).forEach((r) => addMeal(r.eaten_on, { meal: r.slot, name: r.name, kcal: r.kcal, carbs: Number(r.carbs_g), protein: Number(r.protein_g), fats: Number(r.fats_g) }));
+    (history?.meals || []).forEach((r) => addMeal(r.eaten_on, { id: r.id, meal: r.slot, name: r.name, kcal: r.kcal, carbs: Number(r.carbs_g), protein: Number(r.protein_g), fats: Number(r.fats_g) }));
     (history?.water || []).forEach((r) => { day(r.logged_on).water += r.ml; });
     if (live) { (live.meals || []).forEach((x) => addMeal(todayKey, x)); day(todayKey).water += live.water || 0; }
     return m;
@@ -433,6 +435,10 @@ export default function Analytics({ split = { c: 40, p: 30, f: 30 }, tab, onTab,
     ...rows.map(([k, v]) => `${k}: ${v}`),
     shownWeight ? `Weight: ${shownWeight} kg${targetWeight ? ` (target ${targetWeight} kg)` : ''}` : '',
   ].filter(Boolean).join('\n');
+  // meals of the selected period for the Meal History screen (newest day first)
+  const histDays = keys.filter((k) => get(k).meals.length > 0).sort().reverse().map((k) => ({ key: k, meals: get(k).meals }));
+  const histCount = histDays.reduce((n, d) => n + d.meals.length, 0);
+
   // records for the selected period (every day up to today; in the Year view only days that have data)
   const r1 = (n) => Math.round(n * 10) / 10;
   const weekday = (k) => fmtDate(parseKey(k), { weekday: 'long' });
@@ -622,12 +628,23 @@ export default function Analytics({ split = { c: 40, p: 30, f: 30 }, tab, onTab,
             </View>
           </Pressable>
         ))}
+        <Pressable onPress={() => setHistOpen(true)} accessibilityLabel="Open meal history"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: border, marginBottom: 10, opacity: pressed ? 0.85 : 1 })}>
+          <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: 'rgba(121,209,255,0.1)', alignItems: 'center', justifyContent: 'center' }}><Icon n="history" s={21} c={C.primary} /></View>
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <T w="bold" s={15}>Meal History</T>
+            <T s={11} c={C.onSurfaceVariant}>Edit or delete meals - {chip}</T>
+          </View>
+          <View style={{ paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(121,209,255,0.12)', marginRight: 6 }}><T w="bold" s={11} c={C.primary}>{histCount}</T></View>
+          <Icon n="chevron_right" s={22} c={C.primary} />
+        </Pressable>
         <Pressable onPress={() => { setExportMsg(null); setReport(true); }} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 20, backgroundColor: C.primaryContainer, marginTop: 6, opacity: pressed ? 0.9 : 1 })}>
           <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: 'rgba(0,45,64,0.25)', alignItems: 'center', justifyContent: 'center' }}><Icon n="ios_share" s={20} c={C.onPrimaryContainer} /></View>
           <View style={{ flex: 1, marginLeft: 12 }}><T w="bold" s={15} c={C.onPrimaryContainer}>Export {ADJ[range]} Report</T><T s={11} c={C.onPrimaryContainer} style={{ opacity: 0.8 }}>Summary & CSV Nutrition Log</T></View>
           <Icon n="chevron_right" s={22} c={C.onPrimaryContainer} />
         </Pressable>
       </Scroll>
+      <MealHistory visible={histOpen} onClose={() => setHistOpen(false)} label={longLabel} days={histDays} goal={goal} todayKey={todayKey} onUpdate={onUpdateMeal} onDelete={onDeleteMeal} />
       <Sheet visible={report} onClose={() => setReport(false)}>
         <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
           <View style={{ flex: 1 }}><T w="bold" s={20}>{ADJ[range]} Report</T><T s={12} c={C.onSurfaceVariant}>{rangeText}</T></View>
