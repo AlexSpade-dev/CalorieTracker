@@ -4,9 +4,6 @@ import { FlatList, Pressable, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, Path, Rect, LinearGradient as SG, Text as SText, Stop } from 'react-native-svg';
 import { AppHeader, Bar, BottomNav, C, CTA, Icon, Pill, Row, Scroll, Sheet, T } from '../components/kit';
-import { saveFile } from '../lib/exportFiles';
-import { buildCsv, buildXlsx } from '../lib/xlsxWriter';
-import MealHistory from './MealHistory';
 
 // ---------------------------------------------------------------------------
 // Helpers
