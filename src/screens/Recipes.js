@@ -7,6 +7,7 @@ import { NO_SESSION, fetchFavorites, fetchRecipes, sampleRecipes, setFavorite } 
 
 const border = 'rgba(62,72,79,0.45)';
 const SORTS = [['default', 'Featured first'], ['kcalAsc', 'Calories: low to high'], ['kcalDesc', 'Calories: high to low'], ['protein', 'Protein: most first'], ['time', 'Prep time: quickest']];
+const MEAL_SLOTS = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
 const FILTERS = ['All', 'High Protein', 'Keto', 'Low Calorie (<400)', 'Quick Prep (<15m)', 'Vegan'];
 
 export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLeft }) {
@@ -16,6 +17,7 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
   const [liked, setLiked] = useState({});
   const [sort, setSort] = useState('default');
   const [sortOpen, setSortOpen] = useState(false);
+  const [pick, setPick] = useState(null); // recipe waiting for a meal choice
   const [recipes, setRecipes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -54,7 +56,12 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
   const list = recipes;
   const feat = sort === 'default' ? list.find((r) => r.featured) : null;
   const rest = feat ? list.filter((r) => !r.featured) : list;
-  const add = (r) => onAddRecipe({ meal: r.slot, name: r.name, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fats: r.fats });
+  const add = (r) => setPick(r); // opens the "which meal?" sheet
+  const confirmAdd = (slot) => {
+    const r = pick;
+    setPick(null);
+    onAddRecipe({ meal: slot, name: r.name, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fats: r.fats });
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -173,7 +180,20 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
             {on && <Icon n="check" s={18} c={C.primary} />}
           </Pressable>); })}
       </Sheet>
+      <Sheet visible={!!pick} onClose={() => setPick(null)}>
+        <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+          <T w="bold" s={20}>Add to which meal?</T>
+          <Pressable onPress={() => setPick(null)} hitSlop={10}><Icon n="close" s={20} c={C.outline} /></Pressable>
+        </Row>
+        {pick && <T s={12} c={C.onSurfaceVariant} style={{ marginBottom: 12 }} numberOfLines={2}>{pick.name} · {pick.kcal} kcal</T>}
+        {MEAL_SLOTS.map((m) => { const sug = pick?.slot === m; return (
+          <Pressable key={m} onPress={() => confirmAdd(m)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, borderRadius: 14, marginBottom: 8, borderWidth: 1, borderColor: sug ? C.primary : border, backgroundColor: sug ? '#123a56' : C.bg }}>
+            <T w={sug ? 'bold' : 'semibold'} s={14} c={sug ? C.primary : C.text}>{m}</T>
+            {sug && <T w="bold" s={10} c={C.primary}>Suggested</T>}
+          </Pressable>); })}
+      </Sheet>
       <BottomNav active={tab} onChange={onTab} />
     </View>
   );
 }
+ 
