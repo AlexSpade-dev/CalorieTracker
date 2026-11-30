@@ -48,8 +48,18 @@
           "microphonePermission": false
         }
       ],
-      "expo-asset"
-    ],
+      "expo-asset",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "CalorieTracker+ uses the camera to scan food barcodes.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+"expo-image",
+"expo-web-browser"
+],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true

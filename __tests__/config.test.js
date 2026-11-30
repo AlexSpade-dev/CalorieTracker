@@ -19,6 +19,13 @@ describe('app permissions', () => {
     expect(plugin).toBeTruthy();
     expect(plugin[1].microphonePermission).toBe(false);
   });
+  test('the camera (for barcode scanning) is allowed but does not bring the microphone with it', () => {
+    const plugin = app.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-camera');
+    expect(plugin).toBeTruthy();
+    expect(plugin[1].cameraPermission.length).toBeGreaterThan(10);
+    expect(plugin[1].microphonePermission).toBe(false);
+    expect(plugin[1].recordAudioAndroid).toBe(false);
+  });
   test('no permission is listed twice', () => {
     expect(new Set(asked).size).toBe(asked.length);
   });
