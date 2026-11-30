@@ -15,7 +15,7 @@ Screens to capture
 4	04_signup_step2.png	Sign up, step 2 (body details + calculated goal)	Sign Up > Next
 5	05_feedback_form.png	Feedback form	Login screen > Feedback
 6	06_log_dashboard.png	Log tab with meals and calorie ring	Log tab
-7	07_quick_add.png	Quick Log Entry (Coming soon tiles)	Log tab > Add
+7	07_quick_add.png	Quick Log Entry with Scan Barcode and AI Voice Log	Log tab > Add
 8	08_overdraft.png	Goal exceeded warning	Log meals past the goal
 9	09_calendar.png	Calendar / past day	Log tab > calendar
 10	10_recipes.png	Recipes	Recipes tab
@@ -34,5 +34,7 @@ Screens to capture
 23	23_admin_feedback.png	Admin, Feedback tab	Admin > Feedback
 24	24_admin_inquiries.png	Admin, Inquiries with reply box	Admin > Inquiries
 25	25_admin_users.png	Admin, Users	Admin > Users
+26	26_scan_barcode.png	Scan Barcode result with amount and meal	Quick Add > Scan Barcode > look up a product
+27	27_ai_voice_log.png	AI Voice Log with the estimated foods	Quick Add > AI Voice Log > Estimate Calories
 
 Tip: for the report, add a one-line caption under each screenshot saying what the screen does and which requirement it supports. State that sample data was used.

@@ -4,6 +4,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Field } from '../components/Field';
 import { Bar, C, CTA, Glow, Icon, IconBox, Pill, Ring, Row, T } from '../components/kit';
 import { IMG } from '../data/images';
+import ScanBarcode from './ScanBarcode';
+import VoiceLog from './VoiceLog';
 
 const border = 'rgba(62,72,79,0.5)';
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -42,6 +44,7 @@ export function QuickAdd({ visible, onClose, onAdd, consumed, goal }) {
   const [meal, setMeal] = useState('Lunch');
   const [name, setName] = useState('Grilled Chicken Salad');
   const [kcal, setKcal] = useState('420');
+  const [tool, setTool] = useState(null); // 'scan' | 'voice'
   const k = Math.max(0, +kcal || 0);
   const protein = Math.round((k * 0.3) / 4), carbs = Math.round((k * 0.4) / 4), fat = Math.round((k * 0.3) / 9);
   const now = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -71,8 +74,8 @@ export function QuickAdd({ visible, onClose, onAdd, consumed, goal }) {
           </Row>
 
           <Row style={{ gap: 10, marginTop: 16 }}>
-            {[['barcode_scanner', 'Scan Barcode', 'Coming soon'], ['mic', 'AI Voice Log', 'Coming soon']].map(([ic, t, s]) => (
-              <Pressable key={t} disabled style={{ flex: 1, flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 16, backgroundColor: C.bg, borderWidth: 1, borderColor: border, opacity: 0.55 }}>
+            {[['barcode_scanner', 'Scan Barcode', 'Instant look-up', 'scan'], ['mic', 'AI Voice Log', '"2 eggs & toast"', 'voice']].map(([ic, t, s, key]) => (
+              <Pressable key={t} onPress={() => setTool(key)} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 16, backgroundColor: C.bg, borderWidth: 1, borderColor: border, opacity: pressed ? 0.8 : 1 })}>
                 <IconBox n={ic} size={36} s={19} r={18} /><View style={{ marginLeft: 10, flex: 1 }}><T w="bold" s={12}>{t}</T><T s={10} c={C.outline}>{s}</T></View>
               </Pressable>
             ))}
@@ -135,6 +138,8 @@ export function QuickAdd({ visible, onClose, onAdd, consumed, goal }) {
           <Pressable onPress={onClose} style={{ alignItems: 'center', paddingTop: 14 }}><T w="semibold" s={13} c={C.onSurfaceVariant}>Cancel</T></Pressable>
         </ScrollView>
       </View>
+      <ScanBarcode visible={tool === 'scan'} defaultMeal={meal} onClose={() => setTool(null)} onAdd={(m) => { setTool(null); onAdd(m); }} />
+      <VoiceLog visible={tool === 'voice'} defaultMeal={meal} onClose={() => setTool(null)} onAdd={(m) => { setTool(null); onAdd(m); }} />
     </Frame>
   );
 }

@@ -21,9 +21,10 @@ calories.test.js	Daily calorie goal formula: male/female, activity levels, lose/
 period.test.js	Day / Week / Month / Year logic: Monday weeks, month lengths and leap years, year lists, the 1900 and 5000 limits	27
 xlsxWriter.test.js	Excel file structure (ZIP, CRC, sheets, styles), character escaping, emoji, CSV quoting and formula protection	19
 database.test.js	Every table has row level security, admin role cannot be self-assigned, admin functions closed to non-admins, feedback and inquiry rules	12
-config.test.js	No microphone permission in the build config	4
+config.test.js	No microphone permission in the build config; the camera plugin does not bring the microphone	5
+foodLookup.test.js	Barcode look-up, nutrition scaling and cleaning of the AI answer	20
 
-Total: 73 tests. They were run once with a stand-in runner (results are in Test_Results.xlsx, sheet Automated (Jest)) and checked by breaking the code on purpose to make sure the tests fail when they should. Run npm test yourself to confirm with real Jest. If a result differs, update the sheet.
+Total: 94 tests. They were run once with a stand-in runner (results are in Test_Results.xlsx, sheet Automated (Jest)) and checked by breaking the code on purpose to make sure the tests fail when they should. Run npm test yourself to confirm with real Jest. If a result differs, update the sheet.
 
 What these do not cover: screens and buttons, Supabase over the network, and phone behaviour. Those are the manual tests below.
 
@@ -65,10 +66,10 @@ Decision: remove it. The app never records audio. expo-audio is only used to pla
 What was changed:
 
 app.json: removed the old permissions list (it asked for RECORD_AUDIO twice, plus background-playback permissions that are not needed), added the same permissions to blockedPermissions, and set the audio plugin to "microphonePermission": false.
-Quick Add: the Scan Barcode and AI Voice Log tiles are greyed out and labelled "Coming soon", so testers do not think a button is broken.
+Quick Add: the Scan Barcode and AI Voice Log tiles were first greyed out as "Coming soon". They are now implemented (see SCAN_VOICE_SETUP.md).
 config.test.js checks this automatically.
 
-Why this is the better choice: asking for a permission the app does not use is poor privacy practice, can raise questions in store review, and the documentation already says to remove it. Voice input can be listed as future work. If you build it later, add the microphone permission back at that time, with a clear explanation shown to the user.
+Why this is the better choice: asking for a permission the app does not use is poor privacy practice, can raise questions in store review, and the documentation already says to remove it. Update: AI Voice Log is now built without the microphone permission: desktop browsers use the browser's own speech recognition, and phones use the keyboard's dictation key. If you later want an in-app microphone button on phones, that needs the microphone permission back and a clear explanation shown to the user.
 
 Note: permissions are only applied in a native build (EAS build or expo run:android). They do not show in Expo Go or on web, so verify in a real build: Settings > Apps > CalorieTracker > Permissions should not list Microphone.
 
