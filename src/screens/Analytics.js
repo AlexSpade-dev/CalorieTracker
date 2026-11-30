@@ -4,6 +4,10 @@ import { FlatList, Pressable, Share, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, Path, Rect, LinearGradient as SG, Text as SText, Stop } from 'react-native-svg';
 import { AppHeader, Bar, BottomNav, C, CTA, Icon, Pill, Row, Scroll, Sheet, T } from '../components/kit';
+import { saveFile } from '../lib/exportFiles';
+import { MAX_KEY, MAX_YEAR, MIN_KEY, MIN_YEAR, addDays, bounds, dayKey, daysIn, keysFor, parseKey } from '../lib/period';
+import { buildCsv, buildXlsx } from '../lib/xlsxWriter';
+import MealHistory from './MealHistory';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -21,38 +25,14 @@ const HINT = {
   Year: 'Scroll the years and tap one to open its January. Use the arrows to move between months.',
 };
 const WATER_GOAL = 2500;
-// how far you can browse: 1900 up to 5000
-const MIN_YEAR = 1900, MAX_YEAR = 5000;
-const MIN_KEY = `${MIN_YEAR}-01-01`, MAX_KEY = `${MAX_YEAR}-12-31`;
+// how far you can browse: 1900 up to 5000 (see src/lib/period.js)
 const YEAR_ROWS = Array.from({ length: Math.ceil((MAX_YEAR - MIN_YEAR + 1) / 2) }, (_, i) => MIN_YEAR + i * 2); // two years per row
 const ROW_H = 100, LIST_H = ROW_H * 3;
 
 const fmtDate = (d, o) => d.toLocaleDateString('en-US', o);
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
-const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const parseKey = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const mondayOf = (d) => addDays(d, -((d.getDay() + 6) % 7));
-const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
 const EMPTY = { kcal: 0, carbs: 0, protein: 0, fats: 0, water: 0, meals: [] };
 const blank = () => ({ kcal: 0, carbs: 0, protein: 0, fats: 0, water: 0, meals: [] });
-
-// first and last day of the period that contains date `a`
-function bounds(range, a) {
-  if (range === 'Day') return [a, a];
-  if (range === 'Week') { const m = mondayOf(a); return [m, addDays(m, 6)]; }
-  if (range === 'Month') return [new Date(a.getFullYear(), a.getMonth(), 1), new Date(a.getFullYear(), a.getMonth() + 1, 0)];
-  return [new Date(a.getFullYear(), 0, 1), new Date(a.getFullYear(), 11, 31)];
-}
-
-// every day key in the period (Year only lists days that have data)
-function keysFor(range, a, byDay) {
-  if (range === 'Day') return [dayKey(a)];
-  if (range === 'Week') { const m = mondayOf(a); return Array.from({ length: 7 }, (_, i) => dayKey(addDays(m, i))); }
-  if (range === 'Month') return Array.from({ length: daysIn(a.getFullYear(), a.getMonth()) }, (_, i) => dayKey(new Date(a.getFullYear(), a.getMonth(), i + 1)));
-  const y = String(a.getFullYear());
-  return Object.keys(byDay).filter((k) => k.startsWith(y)).sort();
-}
 
 // ---------------------------------------------------------------------------
 // Small UI pieces
@@ -126,6 +106,7 @@ function WeekChart({ width, keys, sel, onSel, intake, burn, target, todayKey }) 
   const burnPts = burn.map((v, i) => (v > 0 ? [x(i) + bw / 2, y(v)] : null)).filter(Boolean);
   const burnPath = burnPts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' ');
   return (
+    <View style={{ width, height: H }}>
     <Svg width={width} height={H}>
       <Defs>
         <SG id="bar" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#79d1ff" stopOpacity="0.95" /><Stop offset="1" stopColor="#1a5f86" stopOpacity="0.85" /></SG>
@@ -144,11 +125,13 @@ function WeekChart({ width, keys, sel, onSel, intake, burn, target, todayKey }) 
       {keys.map((k, i) => (
         <SText key={`n${i}`} x={x(i) + bw / 2} y={base + 37} fontSize={9} fill={k === todayKey ? '#79d1ff' : i === sel ? '#79d1ff' : '#88929a'} fontWeight={k === todayKey ? '700' : '400'} textAnchor="middle">{Number(k.slice(8))}</SText>
       ))}
-      {/* full-height touch targets so thin bars are easy to hit */}
-      {keys.map((k, i) => (
-        <Rect key={`h${i}`} x={x(i) - gap / 2} y={top} width={bw + gap} height={base - top + 44} fill="transparent" onPress={() => onSel(i)} />
-      ))}
     </Svg>
+      {/* full-height touch targets (normal Pressables, so taps work on web and phone) */}
+      {keys.map((k, i) => (
+        <Pressable key={`h${i}`} onPress={() => onSel(i)} accessibilityLabel={`Select ${k}`}
+          style={{ position: 'absolute', left: Math.max(0, x(i) - gap / 2), top: top, width: bw + gap, height: base - top + 44 }} />
+      ))}
+    </View>
   );
 }
 
