@@ -1,9 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader, BottomNav, C, CTA, Icon, Pill, Row, Scroll, Sheet, T } from '../components/kit';
-import { NO_SESSION, fetchFavorites, fetchRecipes, sampleRecipes, setFavorite } from '../lib/recipes';
+import { NO_SESSION, fetchFavorites, fetchRecipeDetails, fetchRecipes, sampleRecipes, setFavorite } from '../lib/recipes';
 
 const border = 'rgba(62,72,79,0.45)';
 const SORTS = [['default', 'Featured first'], ['kcalAsc', 'Calories: low to high'], ['kcalDesc', 'Calories: high to low'], ['protein', 'Protein: most first'], ['time', 'Prep time: quickest']];
@@ -18,6 +18,10 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
   const [sort, setSort] = useState('default');
   const [sortOpen, setSortOpen] = useState(false);
   const [pick, setPick] = useState(null); // recipe waiting for a meal choice
+  const [detail, setDetail] = useState(null); // recipe open in the detail sheet
+  const [dInfo, setDInfo] = useState(null);
+  const [dLoading, setDLoading] = useState(false);
+  const [dError, setDError] = useState(null);
   const [recipes, setRecipes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -44,6 +48,17 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
   }, [dq, f, sort, reload]);
 
   useEffect(() => { fetchFavorites().then((x) => { setLiked(x.like); setSaved(x.save); }).catch(() => {}); }, []);
+
+  useEffect(() => {
+    if (!detail) return;
+    let live = true;
+    setDInfo(null); setDError(null); setDLoading(true);
+    fetchRecipeDetails(detail.id)
+      .then((d) => { if (live) setDInfo(d); })
+      .catch((e) => { if (live) setDError(e.message || 'Could not load this recipe'); })
+      .finally(() => { if (live) setDLoading(false); });
+    return () => { live = false; };
+  }, [detail]);
 
   const flip = (kind, id) => {
     const cur = kind === 'like' ? liked : saved;
@@ -115,7 +130,7 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
                 </Pressable>
               </View>
               <View style={{ padding: 16 }}>
-                <T w="bold" s={20} style={{ letterSpacing: -0.3, lineHeight: 25 }}>{feat.name}</T>
+                <Pressable onPress={() => setDetail(feat)}><T w="bold" s={20} style={{ letterSpacing: -0.3, lineHeight: 25 }}>{feat.name}</T></Pressable>
                 <Row style={{ marginTop: 8, flexWrap: 'wrap' }}>
                   <Icon n="schedule" s={14} c={C.outline} /><T s={11} c={C.onSurfaceVariant} style={{ marginLeft: 4, marginRight: 12 }}>{feat.time ?? '–'} min</T>
                   <Icon n="speed" s={14} c={C.outline} /><T s={11} c={C.onSurfaceVariant} style={{ marginLeft: 4, marginRight: 12 }}>Easy Prep</T>
@@ -130,6 +145,7 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
                   ))}
                 </Row>
                 <CTA title="Quick Log Recipe" icon="add_circle" onPress={() => add(feat)} style={{ marginTop: 14 }} />
+                <Pressable onPress={() => setDetail(feat)} style={{ alignSelf: 'center', paddingVertical: 12 }}><T w="bold" s={12} c={C.primary}>View ingredients & recipe ›</T></Pressable>
               </View>
             </View>
           </View>
@@ -140,18 +156,18 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
         </Row>
         {rest.map((r) => (
           <Row key={r.id} style={{ alignItems: 'flex-start', padding: 12, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: border, marginBottom: 12 }}>
-            <View style={{ width: 92, height: 92, borderRadius: 14, overflow: 'hidden', backgroundColor: C.surfaceHigh }}>
+            <Pressable onPress={() => setDetail(r)} style={{ width: 92, height: 92, borderRadius: 14, overflow: 'hidden', backgroundColor: C.surfaceHigh }}>
               <Image source={{ uri: r.img }} style={{ width: 92, height: 92 }} />
               <View style={{ position: 'absolute', left: 6, bottom: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(13,15,50,0.85)' }}><T w="bold" s={9} c={C.text}>{r.time ?? '–'} min</T></View>
-            </View>
+            </Pressable>
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <T w="bold" s={14} style={{ flex: 1, lineHeight: 18 }}>{r.name}</T>
+                <Pressable onPress={() => setDetail(r)} style={{ flex: 1 }}><T w="bold" s={14} style={{ lineHeight: 18 }}>{r.name}</T></Pressable>
                 <Pressable onPress={() => flip('like', r.id)} hitSlop={8}><Icon n="favorite" s={17} c={liked[r.id] ? '#ff7a90' : C.outline} style={{ marginLeft: 6 }} /></Pressable>
               </Row>
               <Row style={{ marginTop: 4 }}><T w="bold" s={12} c={C.primary}>{r.kcal} kcal</T><T s={11} c={C.outline}>  •  {r.protein}g P  {r.carbs}g C</T></Row>
               <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
-                <T s={10} c={C.onSurfaceVariant} style={{ flex: 1 }} numberOfLines={1}>{r.label}</T>
+                <Pressable onPress={() => setDetail(r)} style={{ flex: 1 }}><T s={10} c={C.primary} numberOfLines={1}>{r.label} · View recipe ›</T></Pressable>
                 <Pressable onPress={() => add(r)} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: C.primaryContainer }}>
                   <Icon n="add" s={13} c={C.onPrimaryContainer} /><T w="bold" s={11} c={C.onPrimaryContainer} style={{ marginLeft: 2 }}>Add to Log</T>
                 </Pressable>
@@ -180,6 +196,61 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
             {on && <Icon n="check" s={18} c={C.primary} />}
           </Pressable>); })}
       </Sheet>
+      <Sheet visible={!!detail} onClose={() => setDetail(null)} style={{ height: '90%' }}>
+        {detail && (
+          <>
+            <Row style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+              <T w="bold" s={18} style={{ flex: 1, lineHeight: 23, marginRight: 10 }} numberOfLines={2}>{detail.name}</T>
+              <Pressable onPress={() => setDetail(null)} hitSlop={10}><Icon n="close" s={20} c={C.outline} /></Pressable>
+            </Row>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
+              {detail.img ? <Image source={{ uri: detail.img }} style={{ width: '100%', height: 180, borderRadius: 16, backgroundColor: C.surfaceHigh }} /> : null}
+              <Row style={{ gap: 8, marginTop: 12 }}>
+                {[['Calories', detail.kcal, 'kcal'], ['Protein', detail.protein + 'g', ''], ['Carbs', detail.carbs + 'g', ''], ['Fat', detail.fats + 'g', '']].map(([l, v, u]) => (
+                  <View key={l} style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: C.bg, borderWidth: 1, borderColor: border }}>
+                    <T s={10} c={C.outline}>{l}</T>
+                    <Row style={{ alignItems: 'baseline', marginTop: 2 }}><T w="bold" s={15}>{v}</T>{u ? <T s={9} c={C.outline}> {u}</T> : null}</Row>
+                  </View>
+                ))}
+              </Row>
+              <T s={11} c={C.onSurfaceVariant} style={{ marginTop: 8 }}>
+                Per serving{dInfo?.servings ? ` · recipe makes ${dInfo.servings}` : ''}{detail.time != null ? ` · ${detail.time} min` : ''}
+              </T>
+
+              {dLoading && <ActivityIndicator color={C.primary} style={{ marginTop: 24 }} />}
+              {dError && <T s={12} c={C.onSurfaceVariant} style={{ marginTop: 20 }}>{dError}</T>}
+              {!dLoading && !dError && !dInfo && <T s={12} c={C.onSurfaceVariant} style={{ marginTop: 20 }}>Full recipes aren’t available for the offline sample recipes.</T>}
+              {dInfo && !dInfo.ingredients.length && !dInfo.steps.length && <T s={12} c={C.onSurfaceVariant} style={{ marginTop: 20 }}>This recipe has no listed ingredients or steps.</T>}
+              {dInfo && dInfo.ingredients.length > 0 && (
+                <View>
+                  <T w="bold" s={16} style={{ marginTop: 20, marginBottom: 8 }}>Ingredients</T>
+                  {dInfo.ingredients.map((x, i) => (
+                    <Row key={i} style={{ alignItems: 'flex-start', marginBottom: 6 }}>
+                      <T s={13} c={C.primary} style={{ marginRight: 8 }}>•</T>
+                      <T s={13} style={{ flex: 1, lineHeight: 19 }}>{x}</T>
+                    </Row>
+                  ))}
+                </View>
+              )}
+              {dInfo && dInfo.steps.length > 0 && (
+                <View>
+                  <T w="bold" s={16} style={{ marginTop: 18, marginBottom: 8 }}>Instructions</T>
+                  {dInfo.steps.map((x, i) => (
+                    <Row key={i} style={{ alignItems: 'flex-start', marginBottom: 10 }}>
+                      <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(121,209,255,0.14)', alignItems: 'center', justifyContent: 'center', marginRight: 10, marginTop: 1 }}><T w="bold" s={11} c={C.primary}>{i + 1}</T></View>
+                      <T s={13} style={{ flex: 1, lineHeight: 19 }}>{x}</T>
+                    </Row>
+                  ))}
+                </View>
+              )}
+              {dInfo?.sourceUrl ? (
+                <Pressable onPress={() => Linking.openURL(dInfo.sourceUrl)} style={{ marginTop: 6, paddingVertical: 8 }}><T w="bold" s={12} c={C.primary}>View original recipe ›</T></Pressable>
+              ) : null}
+            </ScrollView>
+            <CTA title="Add to Log" icon="add_circle" onPress={() => { const r = detail; setDetail(null); setTimeout(() => setPick(r), 350); }} />
+          </>
+        )}
+      </Sheet>
       <Sheet visible={!!pick} onClose={() => setPick(null)}>
         <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
           <T w="bold" s={20}>Add to which meal?</T>
@@ -196,4 +267,3 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
     </View>
   );
 }
- 
