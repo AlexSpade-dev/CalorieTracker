@@ -4,7 +4,7 @@
     "slug": "CalorieTrackApp",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/new-icon.webp",
+    "icon": "./assets/images/new-icon.png",
     "scheme": "calorietrackapp",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -28,7 +28,7 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/new-icon.webp"
+      "favicon": "./assets/images/new-icon.png"
     },
     "plugins": [
       "expo-router",
