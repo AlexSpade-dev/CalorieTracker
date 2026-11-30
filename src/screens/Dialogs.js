@@ -71,8 +71,8 @@ export function QuickAdd({ visible, onClose, onAdd, consumed, goal }) {
           </Row>
 
           <Row style={{ gap: 10, marginTop: 16 }}>
-            {[['barcode_scanner', 'Scan Barcode', 'Instant look-up'], ['mic', 'AI Voice Log', '"2 eggs & toast"']].map(([ic, t, s]) => (
-              <Pressable key={t} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 16, backgroundColor: C.bg, borderWidth: 1, borderColor: border }}>
+            {[['barcode_scanner', 'Scan Barcode', 'Coming soon'], ['mic', 'AI Voice Log', 'Coming soon']].map(([ic, t, s]) => (
+              <Pressable key={t} disabled style={{ flex: 1, flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 16, backgroundColor: C.bg, borderWidth: 1, borderColor: border, opacity: 0.55 }}>
                 <IconBox n={ic} size={36} s={19} r={18} /><View style={{ marginLeft: 10, flex: 1 }}><T w="bold" s={12}>{t}</T><T s={10} c={C.outline}>{s}</T></View>
               </Pressable>
             ))}
