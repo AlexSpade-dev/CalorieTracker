@@ -52,6 +52,21 @@ const fromApi = (r) => {
   };
 };
 
+const stripHtml = (h = '') => h.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+// ingredients + steps + servings + source link from a Spoonacular recipe object
+const parseDetails = (r) => {
+  let steps = (r.analyzedInstructions || []).flatMap((g) => (g.steps || []).map((x) => x.step)).filter(Boolean);
+  if (!steps.length && r.instructions) steps = stripHtml(r.instructions.replace(/<\/(li|p)>/g, '\n')).split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
+  return {
+    servings: r.servings ?? null,
+    sourceUrl: r.sourceUrl ?? null,
+    ingredients: (r.extendedIngredients || []).map((i) => i.original || i.name).filter(Boolean),
+    steps,
+  };
+};
+const detailCache = new Map();
+
 export const NO_SESSION = 'NO_SESSION'; // kept so the screen's import still works; not used with this API
 
 // in-memory cache so repeating a search doesn't spend more of your daily API quota
@@ -72,9 +87,26 @@ export async function fetchRecipes({ q = '', filter = 'All', sort = 'default', l
   if (!res.ok) throw new Error(res.status === 402 ? 'Daily recipe quota reached' : `Recipe API error (${res.status})`);
   const json = await res.json();
   const rows = (json.results || []).map(fromApi);
+  // if the search already returned the full recipe, keep it so opening a recipe costs no extra request
+  (json.results || []).forEach((r) => {
+    const d = parseDetails(r);
+    if (d.ingredients.length || d.steps.length) detailCache.set(r.id, d);
+  });
   if (sort === 'default' && rows.length) rows[0].featured = true; // top result becomes the featured card
   cache.set(qs, rows);
   return rows;
+}
+
+// Ingredients + cooking steps for one recipe (cached)
+export async function fetchRecipeDetails(id) {
+  if (typeof id !== 'number') return null; // offline sample recipes have no details
+  if (detailCache.has(id)) return detailCache.get(id);
+  if (!KEY) throw new Error('Missing EXPO_PUBLIC_SPOONACULAR_KEY in .env');
+  const res = await fetch(`https://api.spoonacular.com/recipes/${id}/information?includeNutrition=false&apiKey=${encodeURIComponent(KEY)}`);
+  if (!res.ok) throw new Error(res.status === 402 ? 'Daily recipe quota reached' : `Recipe API error (${res.status})`);
+  const d = parseDetails(await res.json());
+  detailCache.set(id, d);
+  return d;
 }
 
 // Hearts / bookmarks are stored on the device
