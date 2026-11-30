@@ -31,11 +31,13 @@ function OverRing({ size, stroke, children }) {
   );
 }
 
-export default function Dashboard({ split = { c: 40, p: 30, f: 30 }, name, goal, meals, water, waterGoal = 2500, tab, onTab, onAddWater, onLogMeal, onQuickAdd, viewDay, activeDays = [], onPickDay, toast }) {
+export default function Dashboard({ split = { c: 40, p: 30, f: 30 }, name, goal, meals, water, waterGoal = 2500, tab, onTab, onAddWater, onLogMeal, onQuickAdd, viewDay, activeDays = [], onPickDay, goalType = 'lose', baseBurn = 1820, toast }) {
   const [dlg, setDlg] = useState(null);
   const consumed = meals.reduce((n, m) => n + m.kcal, 0);
-  const left = goal - consumed; // negative when over the goal
-  const over = left < 0;
+  const rawLeft = goal - consumed;
+  // over the limit: lose/maintain users above 100% of the goal, gain users only above 110% (surplus is the aim)
+  const over = goalType === 'gain' ? consumed > goal * 1.1 : rawLeft < 0;
+  const left = over ? rawLeft : Math.max(0, rawLeft); // negative only when over
   const Wrap = over ? OverRing : Ring;
   const sum = (k) => meals.reduce((n, m) => n + (m[k] || 0), 0);
   const macros = [['Carbs', sum('carbs'), Math.round((goal * split.c) / 400)], ['Protein', sum('protein'), Math.round((goal * split.p) / 400)], ['Fats', sum('fats'), Math.round((goal * split.f) / 900)]];
@@ -46,7 +48,10 @@ export default function Dashboard({ split = { c: 40, p: 30, f: 30 }, name, goal,
   const todayKey = dayKey();
   const isToday = !viewDay || viewDay === todayKey;
   const today = parseKey(viewDay || todayKey).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-  const deficit = consumed <= goal;
+  const SUBTITLE = { lose: 'Caloric Deficit Target', maintain: 'Maintenance Target', gain: 'Calorie Surplus Target' };
+  const badge = over ? ['Over Target', C.error]
+    : goalType === 'gain' ? (consumed >= goal ? ['Surplus Reached', C.primary] : ['Building Surplus', C.primary])
+    : goalType === 'maintain' ? ['On Maintenance', C.primary] : ['Active Deficit', C.primary];
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -55,7 +60,7 @@ export default function Dashboard({ split = { c: 40, p: 30, f: 30 }, name, goal,
         <Row style={{ justifyContent: 'space-between', marginBottom: 16 }}>
           <View style={{ flex: 1 }}>
             <T w="bold" s={24} style={{ letterSpacing: -0.5 }}>{hello}, {name} 👋</T>
-            <T s={12} c={C.onSurfaceVariant} style={{ marginTop: 3 }}>{today} • Caloric Deficit Target</T>
+            <T s={12} c={C.onSurfaceVariant} style={{ marginTop: 3 }}>{today} • {SUBTITLE[goalType] || SUBTITLE.lose}</T>
           </View>
           <Pressable onPress={() => setDlg('cal')} hitSlop={8} accessibilityLabel="Open calendar" style={({ pressed }) => ({ width: 38, height: 38, borderRadius: 12, backgroundColor: isToday ? C.surface : 'rgba(121,209,255,0.16)', borderWidth: 1, borderColor: isToday ? border : C.primary, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}><Icon n="calendar_today" s={17} c={C.primary} /></Pressable>
         </Row>
@@ -70,7 +75,7 @@ export default function Dashboard({ split = { c: 40, p: 30, f: 30 }, name, goal,
         <Panel>
           <Row style={{ justifyContent: 'space-between' }}>
             <Row><Icon n="local_fire_department" s={15} c={C.secondary} /><T w="bold" s={11} c={C.secondary} style={{ marginLeft: 6, letterSpacing: 1 }}>ENERGY INTAKE</T></Row>
-            <Pill><T w="bold" s={10} c={deficit ? C.primary : C.error}>{deficit ? 'Active Deficit' : 'Over Target'}</T></Pill>
+            <Pill><T w="bold" s={10} c={badge[1]}>{badge[0]}</T></Pill>
           </Row>
           <View style={{ alignItems: 'center', marginVertical: 18 }}>
             <Wrap size={170} stroke={13} pct={(consumed / goal) * 100}>
@@ -79,7 +84,7 @@ export default function Dashboard({ split = { c: 40, p: 30, f: 30 }, name, goal,
               <T s={11} c={C.onSurfaceVariant}>of {fmt(goal)}</T>
             </Wrap>
           </View>
-          {[['local_fire_department', 'Consumed', consumed], ['bolt', 'Base Burn', 1820]].map(([ic, l, v]) => (
+          {[['local_fire_department', 'Consumed', consumed], ['bolt', 'Base Burn', baseBurn]].map(([ic, l, v]) => (
             <Row key={l} style={{ justifyContent: 'space-between', padding: 12, borderRadius: 14, backgroundColor: 'rgba(8,10,44,0.45)', borderWidth: 1, borderColor: border, marginBottom: 8 }}>
               <Row><IconBox n={ic} size={32} s={17} r={16} /><T s={14} c={C.onSurfaceVariant} style={{ marginLeft: 10 }}>{l}</T></Row>
               <Row style={{ alignItems: 'baseline' }}><T w="bold" s={18}>{fmt(v)}</T><T s={11} c={C.outline}> kcal</T></Row>
@@ -207,7 +212,12 @@ function CalendarSheet({ visible, onClose, selected, activeDays, onPick }) {
 /* ---------- Confirm Hydration ---------- */
 function HydrationDialog({ visible, onClose, water, goal, onConfirm }) {
   const [vol, setVol] = useState(250);
-  const after = water + vol;
+  const [custom, setCustom] = useState(''); // manual amount in ml (overrides the preset buttons)
+  useEffect(() => { if (!visible) { setCustom(''); setVol(250); } }, [visible]);
+  const customOn = custom !== '';
+  const amount = customOn ? Math.min(5000, +custom || 0) : vol; // 1-5000 ml
+  const fmtVol = (m) => (m >= 1000 && m % 100 === 0 ? `${(m / 1000).toFixed(1)}L` : `${m}ml`);
+  const after = water + amount;
   const pct = Math.min(100, (after / goal) * 100);
   const leftMl = Math.max(0, goal - after);
   const opts = [[250, '+250ml'], [500, '+500ml'], [750, '+750ml'], [1000, '+1.0L']];
@@ -219,10 +229,11 @@ function HydrationDialog({ visible, onClose, water, goal, onConfirm }) {
       </Row>
       <T w="bold" s={10} c={C.outline} style={{ marginTop: 18, marginBottom: 8, letterSpacing: 1 }}>INTAKE VOLUME</T>
       <Row style={{ gap: 8 }}>
-        {opts.map(([v, l]) => { const on = vol === v; return (
-          <Pressable key={v} onPress={() => setVol(v)} style={{ flex: 1, height: 38, borderRadius: 10, borderWidth: on ? 1.5 : 1, borderColor: on ? C.primary : 'rgba(62,72,79,0.6)', backgroundColor: on ? 'rgba(121,209,255,0.14)' : C.bg, alignItems: 'center', justifyContent: 'center' }}>
+        {opts.map(([v, l]) => { const on = !customOn && vol === v; return (
+          <Pressable key={v} onPress={() => { setVol(v); setCustom(''); }} style={{ flex: 1, height: 38, borderRadius: 10, borderWidth: on ? 1.5 : 1, borderColor: on ? C.primary : 'rgba(62,72,79,0.6)', backgroundColor: on ? 'rgba(121,209,255,0.14)' : C.bg, alignItems: 'center', justifyContent: 'center' }}>
             <T w="bold" s={12} c={on ? C.primary : C.onSurfaceVariant}>{l}</T></Pressable>); })}
       </Row>
+      <Field label="Or enter a custom amount" value={custom} onChangeText={(v) => setCustom(v.replace(/[^0-9]/g, ''))} keyboardType="numeric" maxLength={4} placeholder="e.g. 330" right={<T s={12} c={C.outline}>ml</T>} style={{ marginTop: 12, marginBottom: 0 }} />
       <View style={{ marginTop: 16, padding: 12, borderRadius: 14, backgroundColor: C.bg, borderWidth: 1, borderColor: border }}>
         <Row style={{ justifyContent: 'space-between' }}><T s={11} c={C.onSurfaceVariant}>Target Preview</T><T w="bold" s={11} c={C.primary}>{(water / 1000).toFixed(1)}L → {(after / 1000).toFixed(2)}L / {(goal / 1000).toFixed(1)}L ({Math.round(pct)}%)</T></Row>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: C.surfaceLowest, overflow: 'hidden', marginVertical: 10, flexDirection: 'row' }}>
@@ -233,7 +244,7 @@ function HydrationDialog({ visible, onClose, water, goal, onConfirm }) {
       </View>
       <Row style={{ gap: 10, marginTop: 18 }}>
         <CTA tone="ghost" title="Cancel" icon={null} onPress={onClose} style={{ flex: 1 }} />
-        <CTA title={`Confirm +${vol >= 1000 ? '1.0L' : vol + 'ml'}`} icon="check" onPress={() => onConfirm(vol)} style={{ flex: 1.6 }} />
+        <CTA title={`Confirm +${fmtVol(amount)}`} icon="check" disabled={amount <= 0} onPress={() => onConfirm(amount)} style={{ flex: 1.6 }} />
       </Row>
     </Sheet>
   );

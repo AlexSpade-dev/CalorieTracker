@@ -7,7 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import DeleteAccountSheet from './src/components/DeleteAccountSheet';
 import { AppHeader, Avatar, BottomNav, C, Card, CTA, HeaderCtx, Icon, IconBox, Row, Scroll, T } from './src/components/kit';
 import { deleteAccount, ensureProfile, signInWithEmail, signOut, signUpWithEmail, toUser } from './src/lib/auth';
-import { calcGoal } from './src/lib/calories';
+import { baseBurn, calcGoal, describeDuration, estimateTime, GOAL_LABEL, goalType } from './src/lib/calories';
 import { playNotify } from './src/lib/sounds';
 import { supabase } from './src/lib/supabase';
 import Admin from './src/screens/Admin';
@@ -56,7 +56,7 @@ function Toast({ toast, onClose }) {
   );
 }
 
-function Profile({ user, goal, photo, onPick, onRemovePhoto, tab, onTab, onSignOut, onDeleteAccount, onPreviewOverdraft, onPreviewGoal }) {
+function Profile({ user, goal, goalType: gType, projection, photo, onPick, onRemovePhoto, tab, onTab, onSignOut, onDeleteAccount, onPreviewOverdraft, onPreviewGoal }) {
   const [delOpen, setDelOpen] = useState(false);
   const [sheet, setSheet] = useState(null); // 'feedback' | 'inquiry' | 'admin'
   const isAdmin = user.role === 'admin';
@@ -80,6 +80,15 @@ function Profile({ user, goal, photo, onPick, onRemovePhoto, tab, onTab, onSignO
         </View>
         <Card style={{ padding: 16, marginBottom: 16 }}>
           <Row style={{ justifyContent: 'space-between' }}><T s={13} c={C.onSurfaceVariant}>Daily calorie goal</T><T w="bold" s={14} c={C.primary}>{goal.toLocaleString('en-US')} kcal</T></Row>
+        </Card>
+        <Card style={{ padding: 16, marginBottom: 16 }}>
+          <Row style={{ justifyContent: 'space-between' }}><T s={13} c={C.onSurfaceVariant}>Goal type</T><T w="bold" s={14} c={C.primary}>{GOAL_LABEL[gType]}</T></Row>
+          {projection && projection.days > 0 ? (
+            <View>
+              <Row style={{ justifyContent: 'space-between', marginTop: 8 }}><T s={13} c={C.onSurfaceVariant}>Time to {user.profile?.target} kg</T><T w="bold" s={13}>{describeDuration(projection.days)}</T></Row>
+              <T s={10} c={C.outline} style={{ marginTop: 6, lineHeight: 15 }}>About {projection.perWeek} kg per week, around {projection.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. An estimate only; real progress varies.</T>
+            </View>
+          ) : null}
         </Card>
         <Card style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2, marginBottom: 16 }}>
           <T w="bold" s={13}>Help & Support</T>
@@ -195,6 +204,10 @@ export default function App() {
   const goal = user.goal || 2200;
   const consumed = meals.reduce((n, m) => n + m.kcal, 0);
   const split = user.profile?.macros || { c: 40, p: 30, f: 30 };
+  const profile = user.profile || {};
+  const gType = goalType(profile); // lose | maintain | gain, from weight vs target weight
+  const burn = baseBurn(profile) || 1820; // estimated daily burn
+  const projection = estimateTime({ weight: profile.weight, target: profile.target, goal, tdee: burn });
   const proteinLeft = (goal * split.p) / 400 - meals.reduce((n, m) => n + (m.protein || 0), 0);
 
   const streak = calcStreak(activeDays);
@@ -204,7 +217,8 @@ export default function App() {
       : { id: 'streak-0', icon: 'local_fire_department', title: 'Start your streak', body: 'Log a meal today to begin your daily streak.' },
     ...(meals.length === 0 ? [{ id: 'first-meal', icon: 'restaurant', title: 'No meals logged yet', body: 'Use Quick Add or browse Recipes to log your first meal.' }] : []),
     ...(water < 1000 ? [{ id: 'water-low', icon: 'water_drop', title: 'Stay hydrated', body: `You've logged ${(water / 1000).toFixed(1)}L of 2.5L today.` }] : []),
-    ...(consumed > goal ? [{ id: 'over-goal', icon: 'warning', tone: 'warn', title: 'Over your target', body: `You're ${Math.round(consumed - goal).toLocaleString('en-US')} kcal above today's goal.` }] : []),
+    ...(gType === 'gain' && new Date().getHours() >= 17 && consumed < goal * 0.9 ? [{ id: 'below-goal', icon: 'trending_up', tone: 'warn', title: 'Below your target', body: `You're ${Math.round(goal - consumed).toLocaleString('en-US')} kcal under today's surplus goal. A snack would help.` }] : []),
+    ...((gType === 'gain' ? consumed > goal * 1.1 : consumed > goal) ? [{ id: 'over-goal', icon: 'warning', tone: 'warn', title: 'Over your target', body: `You're ${Math.round(consumed - goal).toLocaleString('en-US')} kcal above today's goal.` }] : []),
     { id: 'photo', icon: 'person', title: 'Make it yours', body: 'Open Profile to add a profile photo.' },
   ];
   const unread = notifs.filter((n) => !seen.includes(n.id)).length;
@@ -319,13 +333,13 @@ export default function App() {
     if (isNewDay) setActiveDays(nextDays);
     const extra = isNewDay ? ` 🔥 ${calcStreak(nextDays)}-day streak!` : '';
     say(msg ? msg[0] : 'Action confirmed', (msg ? msg[1] : 'Update saved successfully.') + extra);
-    if (!goalShown.current && total >= goal * 0.95 && total <= goal) {
+    if (!goalShown.current && total >= goal * (gType === 'gain' ? 1 : 0.95) && total <= goal * (gType === 'gain' ? 1.1 : 1)) {
       goalShown.current = true;
       setTimeout(() => setGoalHit(true), 500);
     }
   };
   const attempt = (m) => {
-    if (consumed + m.kcal > goal) { setTimeout(() => setPending(m), 350); return; }
+    if (gType !== 'gain' && consumed + m.kcal > goal) { setTimeout(() => setPending(m), 350); return; } // overdraft: lose and maintain only
     commit(m);
   };
   const settle = (pick) => {
@@ -393,18 +407,18 @@ export default function App() {
     const common = { tab, onTab: (t) => { if (t !== 'Log' && !isToday) pickDay(dayKey()); setTab(t); } };
     body = (
       <View style={{ flex: 1, backgroundColor: C.bg }}>
-        {tab === 'Log' && <Dashboard {...common} split={split} name={user.name} goal={goal} meals={meals} water={water}
+        {tab === 'Log' && <Dashboard {...common} split={split} name={user.name} goal={goal} goalType={gType} baseBurn={burn} meals={meals} water={water}
           viewDay={viewDay} activeDays={activeDays} onPickDay={pickDay}
           onAddWater={guard((ml) => { setWater((w) => w + ml); saveWater(ml); say('Action confirmed', 'Update saved successfully.'); })}
           onLogMeal={guard(attempt)} onQuickAdd={guard(() => setQuick(true))} />}
-        {tab === 'Recipes' && <Recipes {...common} remaining={Math.max(0, goal - consumed)} proteinLeft={proteinLeft} onAddRecipe={guard(attempt)} />}
-        {tab === 'Analytics' && <Analytics {...common} split={split} history={history} live={uid.current ? null : { meals, water }} onUpdateMeal={updateMeal} onDeleteMeal={deleteMeal} goal={goal} weight={+user.profile?.weight || null} targetWeight={+user.profile?.target || null} />}
-        {tab === 'Profile' && <Profile {...common} user={user} goal={goal} photo={photo} onPick={pickPhoto} onRemovePhoto={() => setPhoto(null)} onSignOut={doSignOut} onDeleteAccount={doDeleteAccount}
+        {tab === 'Recipes' && <Recipes {...common} goalType={gType} remaining={Math.max(0, goal - consumed)} proteinLeft={proteinLeft} onAddRecipe={guard(attempt)} />}
+        {tab === 'Analytics' && <Analytics {...common} split={split} history={history} live={uid.current ? null : { meals, water }} onUpdateMeal={updateMeal} onDeleteMeal={deleteMeal} goal={goal} baseBurn={burn} weight={+user.profile?.weight || null} targetWeight={+user.profile?.target || null} />}
+        {tab === 'Profile' && <Profile {...common} user={user} goal={goal} goalType={gType} projection={projection} photo={photo} onPick={pickPhoto} onRemovePhoto={() => setPhoto(null)} onSignOut={doSignOut} onDeleteAccount={doDeleteAccount}
           onPreviewOverdraft={() => setPending({ meal: 'Snack', name: 'Late Night Ramen Bowl', kcal: Math.max(goal - consumed, 0) + 180, carbs: 72, protein: 24, fats: 22, sub: 'Tonkotsu Broth • 1 serving (480g)' })}
           onPreviewGoal={() => { setGoalDemo(true); setGoalHit(true); }} />}
         <QuickAdd visible={quick} consumed={consumed} goal={goal} onClose={() => setQuick(false)} onAdd={(m) => { setQuick(false); attempt(m); }} />
         <Overdraft visible={!!pending} pending={pending} consumed={consumed} goal={goal} onConfirm={settle} onAdjust={adjust} onCancel={() => setPending(null)} />
-        <GoalHit visible={goalHit} consumed={goalDemo ? Math.round(goal * 0.98) : consumed} goal={goal}
+        <GoalHit visible={goalHit} consumed={goalDemo ? Math.round(goal * (gType === 'gain' ? 1.03 : 0.98)) : consumed} goal={goal}
           streak={goalDemo ? Math.max(streak, 1) : streak} activeDays={goalDemo ? [...activeDays, dayKey()] : activeDays}
           onDone={() => { setGoalHit(false); setGoalDemo(false); say('Check-in saved', 'Nice work hitting your goal today.'); }}
           onReview={() => { setGoalHit(false); setGoalDemo(false); setTab('Log'); }} />

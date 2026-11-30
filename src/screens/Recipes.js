@@ -8,9 +8,10 @@ import { NO_SESSION, fetchFavorites, fetchRecipeDetails, fetchRecipes, sampleRec
 const border = 'rgba(62,72,79,0.45)';
 const SORTS = [['default', 'Featured first'], ['kcalAsc', 'Calories: low to high'], ['kcalDesc', 'Calories: high to low'], ['protein', 'Protein: most first'], ['time', 'Prep time: quickest']];
 const MEAL_SLOTS = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
+const r1 = (n) => Math.round(n * 10) / 10;
 const FILTERS = ['All', 'High Protein', 'Keto', 'Low Calorie (<400)', 'Quick Prep (<15m)', 'Vegan'];
 
-export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLeft }) {
+export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLeft, goalType = 'lose' }) {
   const [q, setQ] = useState('');
   const [f, setF] = useState('All');
   const [saved, setSaved] = useState({});
@@ -18,6 +19,7 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
   const [sort, setSort] = useState('default');
   const [sortOpen, setSortOpen] = useState(false);
   const [pick, setPick] = useState(null); // recipe waiting for a meal choice
+  const [serv, setServ] = useState(1); // servings, 0.5 steps
   const [detail, setDetail] = useState(null); // recipe open in the detail sheet
   const [dInfo, setDInfo] = useState(null);
   const [dLoading, setDLoading] = useState(false);
@@ -60,6 +62,8 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
     return () => { live = false; };
   }, [detail]);
 
+  const step = (d) => setServ((v) => Math.min(10, Math.max(0.5, r1(v + d))));
+
   const flip = (kind, id) => {
     const cur = kind === 'like' ? liked : saved;
     const set = kind === 'like' ? setLiked : setSaved;
@@ -70,13 +74,38 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
 
   const list = recipes;
   const feat = sort === 'default' ? list.find((r) => r.featured) : null;
-  const rest = feat ? list.filter((r) => !r.featured) : list;
-  const add = (r) => setPick(r); // opens the "which meal?" sheet
+  const others = feat ? list.filter((r) => !r.featured) : list;
+  const favs = others.filter((r) => liked[r.id]); // favorites go above the rest
+  const rest = others.filter((r) => !liked[r.id]);
+  const add = (r) => { setServ(1); setPick(r); }; // opens the "which meal?" sheet
   const confirmAdd = (slot) => {
     const r = pick;
     setPick(null);
-    onAddRecipe({ meal: slot, name: r.name, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fats: r.fats });
+    const k = serv;
+    onAddRecipe({ meal: slot, name: k === 1 ? r.name : `${r.name} (${k} servings)`, kcal: Math.round(r.kcal * k), protein: r1(r.protein * k), carbs: r1(r.carbs * k), fats: r1(r.fats * k) });
   };
+
+  const renderRow = (r) => (
+      <Row key={r.id} style={{ alignItems: 'flex-start', padding: 12, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: border, marginBottom: 12 }}>
+        <Pressable onPress={() => setDetail(r)} style={{ width: 92, height: 92, borderRadius: 14, overflow: 'hidden', backgroundColor: C.surfaceHigh }}>
+          <Image source={{ uri: r.img }} style={{ width: 92, height: 92 }} />
+          <View style={{ position: 'absolute', left: 6, bottom: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(13,15,50,0.85)' }}><T w="bold" s={9} c={C.text}>{r.time ?? '–'} min</T></View>
+        </Pressable>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <Pressable onPress={() => setDetail(r)} style={{ flex: 1 }}><T w="bold" s={14} style={{ lineHeight: 18 }}>{r.name}</T></Pressable>
+            <Pressable onPress={() => flip('like', r.id)} hitSlop={8}><Icon n="favorite" s={17} c={liked[r.id] ? '#ff7a90' : C.outline} style={{ marginLeft: 6 }} /></Pressable>
+          </Row>
+          <Row style={{ marginTop: 4 }}><T w="bold" s={12} c={C.primary}>{r.kcal} kcal</T><T s={11} c={C.outline}>  •  {r.protein}g P  {r.carbs}g C</T></Row>
+          <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
+            <Pressable onPress={() => setDetail(r)} style={{ flex: 1 }}><T s={10} c={C.primary} numberOfLines={1}>{r.label} · View recipe ›</T></Pressable>
+            <Pressable onPress={() => add(r)} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: C.primaryContainer }}>
+              <Icon n="add" s={13} c={C.onPrimaryContainer} /><T w="bold" s={11} c={C.onPrimaryContainer} style={{ marginLeft: 2 }}>Add to Log</T>
+            </Pressable>
+          </Row>
+        </View>
+      </Row>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -85,7 +114,7 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
             <T w="extrabold" s={28} style={{ letterSpacing: -0.6 }}>Recipe Browser</T>
-            <T s={12} c={C.onSurfaceVariant} style={{ marginTop: 3 }}>Fuel your deficit with macro-aligned precision</T>
+            <T s={12} c={C.onSurfaceVariant} style={{ marginTop: 3 }}>{{ lose: 'Fuel your deficit', maintain: 'Stay on target', gain: 'Build your surplus' }[goalType] || 'Fuel your goal'} with macro-aligned precision</T>
           </View>
           <Pressable onPress={() => setSortOpen(true)} accessibilityLabel="Sort recipes" style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: sort === 'default' ? C.surface : 'rgba(121,209,255,0.16)', borderWidth: 1, borderColor: sort === 'default' ? border : C.primary, alignItems: 'center', justifyContent: 'center' }}><Icon n="tune" s={18} c={C.primary} /></Pressable>
         </Row>
@@ -154,27 +183,19 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
         <Row style={{ justifyContent: 'space-between', marginTop: 24, marginBottom: 12 }}>
           <T w="bold" s={19}>Curated Macros</T><T w="semibold" s={12} c={C.primary}>{sort === 'default' ? `${list.length} recipes` : SORTS.find((x) => x[0] === sort)[1]}</T>
         </Row>
-        {rest.map((r) => (
-          <Row key={r.id} style={{ alignItems: 'flex-start', padding: 12, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: border, marginBottom: 12 }}>
-            <Pressable onPress={() => setDetail(r)} style={{ width: 92, height: 92, borderRadius: 14, overflow: 'hidden', backgroundColor: C.surfaceHigh }}>
-              <Image source={{ uri: r.img }} style={{ width: 92, height: 92 }} />
-              <View style={{ position: 'absolute', left: 6, bottom: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(13,15,50,0.85)' }}><T w="bold" s={9} c={C.text}>{r.time ?? '–'} min</T></View>
-            </Pressable>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <Pressable onPress={() => setDetail(r)} style={{ flex: 1 }}><T w="bold" s={14} style={{ lineHeight: 18 }}>{r.name}</T></Pressable>
-                <Pressable onPress={() => flip('like', r.id)} hitSlop={8}><Icon n="favorite" s={17} c={liked[r.id] ? '#ff7a90' : C.outline} style={{ marginLeft: 6 }} /></Pressable>
-              </Row>
-              <Row style={{ marginTop: 4 }}><T w="bold" s={12} c={C.primary}>{r.kcal} kcal</T><T s={11} c={C.outline}>  •  {r.protein}g P  {r.carbs}g C</T></Row>
-              <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
-                <Pressable onPress={() => setDetail(r)} style={{ flex: 1 }}><T s={10} c={C.primary} numberOfLines={1}>{r.label} · View recipe ›</T></Pressable>
-                <Pressable onPress={() => add(r)} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: C.primaryContainer }}>
-                  <Icon n="add" s={13} c={C.onPrimaryContainer} /><T w="bold" s={11} c={C.onPrimaryContainer} style={{ marginLeft: 2 }}>Add to Log</T>
-                </Pressable>
-              </Row>
-            </View>
-          </Row>
-        ))}
+        {favs.length > 0 && (
+          <View style={{ marginTop: 6, marginBottom: 6 }}>
+            <Row style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+              <Row><Icon n="favorite" s={14} c="#ff7a90" /><T w="bold" s={11} c="#ff7a90" style={{ marginLeft: 6, letterSpacing: 1.1 }}>YOUR FAVORITES</T></Row>
+              <T w="semibold" s={11} c={C.outline}>{favs.length} saved</T>
+            </Row>
+            {favs.map(renderRow)}
+            <Row style={{ justifyContent: 'space-between', marginTop: 6, marginBottom: 12 }}>
+              <T w="bold" s={11} c={C.outline} style={{ letterSpacing: 1.1 }}>{f === 'All' ? 'ALL RECIPES' : f.toUpperCase()}</T>
+            </Row>
+          </View>
+        )}
+        {rest.map(renderRow)}
         {!loading && !list.length && <View style={{ alignItems: 'center', padding: 30 }}><Icon n="search" s={30} c={C.outline} /><T s={13} c={C.onSurfaceVariant} style={{ marginTop: 8, textAlign: 'center' }}>No recipes match “{q || f}”. Try another filter.</T></View>}
 
         <Row style={{ padding: 14, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: border, marginTop: 4, justifyContent: 'space-between' }}>
@@ -247,7 +268,7 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
                 <Pressable onPress={() => Linking.openURL(dInfo.sourceUrl)} style={{ marginTop: 6, paddingVertical: 8 }}><T w="bold" s={12} c={C.primary}>View original recipe ›</T></Pressable>
               ) : null}
             </ScrollView>
-            <CTA title="Add to Log" icon="add_circle" onPress={() => { const r = detail; setDetail(null); setTimeout(() => setPick(r), 350); }} />
+            <CTA title="Add to Log" icon="add_circle" onPress={() => { const r = detail; setDetail(null); setTimeout(() => { setServ(1); setPick(r); }, 350); }} />
           </>
         )}
       </Sheet>
@@ -256,7 +277,31 @@ export default function Recipes({ tab, onTab, onAddRecipe, remaining, proteinLef
           <T w="bold" s={20}>Add to which meal?</T>
           <Pressable onPress={() => setPick(null)} hitSlop={10}><Icon n="close" s={20} c={C.outline} /></Pressable>
         </Row>
-        {pick && <T s={12} c={C.onSurfaceVariant} style={{ marginBottom: 12 }} numberOfLines={2}>{pick.name} · {pick.kcal} kcal</T>}
+        {pick && (
+          <View>
+            <T s={12} c={C.onSurfaceVariant} style={{ marginBottom: 12 }} numberOfLines={2}>{pick.name}</T>
+            <Row style={{ justifyContent: 'space-between', padding: 12, borderRadius: 14, backgroundColor: C.bg, borderWidth: 1, borderColor: border }}>
+              <View>
+                <T s={11} c={C.onSurfaceVariant}>Portion / serving size</T>
+                <T w="bold" s={15} style={{ marginTop: 2 }}>{serv.toFixed(1)} {serv === 1 ? 'serving' : 'servings'}</T>
+              </View>
+              <Row style={{ gap: 10 }}>
+                <Pressable onPress={() => step(-0.5)} disabled={serv <= 0.5} accessibilityLabel="Fewer servings" style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.primary, backgroundColor: 'rgba(121,209,255,0.1)', alignItems: 'center', justifyContent: 'center', opacity: serv <= 0.5 ? 0.35 : 1 }}><T w="bold" s={20} c={C.primary}>−</T></Pressable>
+                <Pressable onPress={() => step(0.5)} disabled={serv >= 10} accessibilityLabel="More servings" style={{ width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: C.primary, backgroundColor: 'rgba(121,209,255,0.1)', alignItems: 'center', justifyContent: 'center', opacity: serv >= 10 ? 0.35 : 1 }}><T w="bold" s={20} c={C.primary}>+</T></Pressable>
+              </Row>
+            </Row>
+            <Row style={{ gap: 8, marginTop: 12 }}>
+              {[['ENERGY', Math.round(pick.kcal * serv), 'kcal'], ['PROTEIN', r1(pick.protein * serv), 'g'], ['CARBS', r1(pick.carbs * serv), 'g'], ['FATS', r1(pick.fats * serv), 'g']].map(([l, v, u]) => (
+                <View key={l} style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: C.bg, borderWidth: 1, borderColor: border }}>
+                  <T w="bold" s={9} c={C.outline} style={{ letterSpacing: 0.8 }}>{l}</T>
+                  <Row style={{ alignItems: 'baseline', marginTop: 3 }}><T w="bold" s={16}>{v}</T><T s={10} c={C.outline}> {u}</T></Row>
+                </View>
+              ))}
+            </Row>
+            {Math.round(pick.kcal * serv) > remaining && <T s={11} c={C.error} style={{ marginTop: 10 }}>This is {Math.round(pick.kcal * serv - remaining).toLocaleString('en-US')} kcal over what you have left today.</T>}
+            <T w="bold" s={12} c={C.onSurfaceVariant} style={{ marginTop: 16, marginBottom: 8 }}>Choose a meal</T>
+          </View>
+        )}
         {MEAL_SLOTS.map((m) => { const sug = pick?.slot === m; return (
           <Pressable key={m} onPress={() => confirmAdd(m)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, borderRadius: 14, marginBottom: 8, borderWidth: 1, borderColor: sug ? C.primary : border, backgroundColor: sug ? '#123a56' : C.bg }}>
             <T w={sug ? 'bold' : 'semibold'} s={14} c={sug ? C.primary : C.text}>{m}</T>

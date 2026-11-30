@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Field } from '../components/Field';
 import { Backdrop, C, Choice, CTA, Icon, IconBox, Pill, Row, Sheet, T } from '../components/kit';
-import { calcGoal } from '../lib/calories';
+import { calcGoal, checkBody, describeDuration, estimateTime, GOAL_LABEL, goalType } from '../lib/calories';
 
 const border = 'rgba(62,72,79,0.55)';
 
@@ -90,7 +90,7 @@ export function SignUp1({ draft, onNext, onBack, onSignIn }) {
             <Head title={'Start Your Health\nJourney'} sub="Join 50,000+ members tracking nutrition daily" />
 
             <Field label="Full Name" hint="Required" icon="person_outline" placeholder="e.g. Alex Morgan" value={d.name} onChangeText={(v) => set('name', v)} error={err.name} />
-            <Field label="Email Address" hint={d.social ? 'From your Google/Apple account' : d.verified ? 'Email verified' : 'We will email you a code'} icon="mail_outline" placeholder="alex@example.com" value={d.email} onChangeText={(v) => set('email', v)} keyboardType="email-address" autoCapitalize="none" editable={!d.social && !d.verified} error={err.email} />
+            <Field label="Email Address" hint={d.social ? 'From your Google account' : d.verified ? 'Email verified' : 'We will email you a code'} icon="mail_outline" placeholder="alex@example.com" value={d.email} onChangeText={(v) => set('email', v)} keyboardType="email-address" autoCapitalize="none" editable={!d.social && !d.verified} error={err.email} />
             {!d.social && (
               <>
               <Field label="Password" hint={st.n ? st.label : undefined} icon="vpn_key" placeholder="Create a strong password" value={d.password} onChangeText={(v) => set('password', v)} secureTextEntry={!show} error={err.password} style={{ marginBottom: 8 }}
@@ -194,11 +194,13 @@ export function SignUp2({ draft, onBack, onComplete, onSkip }) {
   const set = (k, v) => { setD((x) => ({ ...x, [k]: v })); setErr((e) => ({ ...e, [k]: false })); };
   const num = (k) => (v) => set(k, v.replace(/[^0-9.]/g, ''));
   const est = calcGoal(d);
+  const body = checkBody(d); // realistic ranges + gentle warnings
 
   const done = () => {
     const e = { age: !+d.age, height: !+d.height, weight: !+d.weight, target: !+d.target };
+    body.errors.forEach((x) => { e[x.field] = true; });
     setErr(e);
-    const list = [];
+    const list = body.errors.map((x) => x.msg);
     if (e.age) list.push('Enter your age');
     if (e.height) list.push('Enter your height (cm)');
     if (e.weight) list.push('Enter your current weight (kg)');
@@ -256,6 +258,26 @@ export function SignUp2({ draft, onBack, onComplete, onSkip }) {
                 <T w="extrabold" s={18} c={C.primary}>{est ? `${est.goal.toLocaleString('en-US')} kcal` : '-- kcal'}</T>
               </Row>
               <T s={10} c={C.outline} style={{ marginTop: 8 }}>{est ? `Calculated from your age, height, weight, target and activity level (about ${est.tdee.toLocaleString('en-US')} kcal burned per day).` : 'Enter your age, height and weight to calculate it.'}</T>
+              {est && (() => {
+                const gt = goalType(d);
+                const pr = estimateTime({ weight: d.weight, target: d.target, goal: est.goal, tdee: est.tdee });
+                return (
+                  <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: 'rgba(121,209,255,0.2)' }}>
+                    <Row style={{ justifyContent: 'space-between' }}><T s={11} c={C.onSurfaceVariant}>Goal type</T><T w="bold" s={12} c={C.primary}>{GOAL_LABEL[gt]}</T></Row>
+                    {pr && pr.days > 0 ? (
+                      <View>
+                        <Row style={{ justifyContent: 'space-between', marginTop: 6 }}><T s={11} c={C.onSurfaceVariant}>Time to reach {d.target} kg</T><T w="bold" s={12}>{describeDuration(pr.days)}</T></Row>
+                        <T s={10} c={C.outline} style={{ marginTop: 4, lineHeight: 15 }}>About {pr.perWeek} kg per week, around {pr.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. This is only an estimate; real progress varies.</T>
+                      </View>
+                    ) : gt === 'maintain' ? (
+                      <T s={10} c={C.outline} style={{ marginTop: 6, lineHeight: 15 }}>Your target is within 0.5 kg of your weight, so this goal keeps your weight steady.</T>
+                    ) : null}
+                  </View>
+                );
+              })()}
+              {body.warnings.map((w) => (
+                <Row key={w} style={{ marginTop: 8, alignItems: 'flex-start' }}><Icon n="info" s={14} c={C.outline} /><T s={10} c={C.onSurfaceVariant} style={{ flex: 1, marginLeft: 6, lineHeight: 15 }}>{w}</T></Row>
+              ))}
             </View>
 
             <View style={{ padding: 14, borderRadius: 14, borderWidth: 1, borderColor: border, backgroundColor: C.surface, marginTop: 2, marginBottom: 20 }}>
