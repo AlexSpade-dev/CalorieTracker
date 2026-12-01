@@ -8,7 +8,9 @@ Scan Barcode
 
 Scan a packaged food with the phone camera (in the browser, type the number under the barcode instead).
 The app looks the product up in Open Food Facts, a free food database. No account or key is needed.
-Pick how much you ate (grams or one serving), choose the meal, tap Add to Daily Log.
+The app works out whether it is a food or a drink from the product's categories in the database. Food is measured in grams, drinks in milliliters (ml), with quick buttons that fit (for example 1 serving, whole bottle or can, 250 / 330 / 500 ml for drinks). A DRINK or FOOD badge shows what it decided.
+If the guess is wrong, tap Food (grams) or Drink (ml) to switch the unit.
+Pick how much you had, choose the meal, tap Add to Daily Log. The log entry includes the amount, for example "Coca-Cola - 330 ml".
 
 AI Voice Log
 
@@ -48,6 +50,11 @@ SCAN-01	Look up a known product	Quick Add > Scan Barcode > type 3017620422003 > 
 SCAN-02	Add a scanned product	Set 30 g, choose Snack, Add to Daily Log	Meal appears in the log with scaled calories and macros
 SCAN-03	Unknown barcode	Type 1234567890128	A clear "not in the database" message; nothing is added
 SCAN-04	Invalid number	Type 5 digits	Look Up stays disabled
+SCAN-07	A drink is detected	Type 5449000000996 (Coca-Cola)	Badge says DRINK; amounts are in ml; a bottle/can button appears
+SCAN-08	A food is detected	Type 3017620422003 (Nutella)	Badge says FOOD; amounts are in grams
+SCAN-09	Switch the unit	On a scanned drink tap "Food (grams)"	Labels and quick buttons change to grams; tap "Drink (ml)" to go back
+SCAN-10	Drink amount	Scan a drink, tap 250 ml, Add to Daily Log	Calories are scaled to 250 ml and the log entry name ends with "- 250 ml"
+SCAN-11	Zero-calorie drink	Scan a plain water or a zero-sugar drink	A "no calories" note is shown and Add stays disabled
 SCAN-05	Camera scan (phone)	Allow the camera and point it at a real barcode	Product is found without typing
 SCAN-06	Camera permission denied (phone)	Deny the camera	A message with Allow / Open settings; typing still works
 VOICE-01	Estimate from text	AI Voice Log > type "2 eggs and a slice of toast" > Estimate Calories	Two foods with plausible calories
@@ -58,6 +65,7 @@ VOICE-05	Not signed in	Use the demo account	"Sign in to use AI Voice Log" messag
 VOICE-06	Speech (desktop Chrome)	Tap and speak	Spoken words appear in the box
 PRV-02	No microphone permission	Android build > App info > Permissions	Camera is listed, microphone is not
 Limits to be honest about
+Food-or-drink detection uses the database's categories. A few products are filed under the wrong category, which is why you can switch the unit by hand.
 Barcode data comes from a community database. Coverage of local (for example Philippine) products varies, and values can be wrong or incomplete.
 AI calories are estimates. Portions are guessed when you do not say them. The screen tells the user to check the numbers.
 In a web browser the camera cannot read food barcodes, so typing the number is the web way.

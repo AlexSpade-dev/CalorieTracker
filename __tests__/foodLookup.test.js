@@ -1,4 +1,4 @@
-import { cleanBarcode, describeItems, lookupBarcode, nutritionFromProduct, sanitizeItems, scale, sumItems, validBarcode } from '../src/lib/foodLookup';
+import { cleanBarcode, describeItems, isDrinkProduct, lookupBarcode, nutritionFromProduct, parseAmount, sanitizeItems, scale, sumItems, validBarcode } from '../src/lib/foodLookup';
 
 const product = { product_name: 'Choco Biscuit', brands: 'Acme, Other', serving_size: '30 g', serving_quantity: '30',
   nutriments: { 'energy-kcal_100g': 480, proteins_100g: 6.5, carbohydrates_100g: 68, fat_100g: 20.25 } };
@@ -26,7 +26,9 @@ describe('nutritionFromProduct', () => {
     expect(p.name).toBe('Choco Biscuit');
     expect(p.brand).toBe('Acme');
     expect(p.per100).toEqual({ kcal: 480, protein: 6.5, carbs: 68, fats: 20.3 });
-    expect(p.servingG).toBe(30);
+    expect(p.servingAmount).toBe(30);
+    expect(p.unit).toBe('g');
+    expect(p.isDrink).toBe(false);
   });
   test('converts kilojoules to kcal when only kJ is given', () => {
     const p = nutritionFromProduct({ product_name: 'X', nutriments: { energy_100g: 1000 } });
@@ -40,7 +42,69 @@ describe('nutritionFromProduct', () => {
     const p = nutritionFromProduct({ nutriments: { 'energy-kcal_100g': 100 } });
     expect(p.name).toBe('Scanned food');
     expect(p.per100.protein).toBe(0);
-    expect(p.servingG).toBeNull();
+    expect(p.servingAmount).toBeNull();
+  });
+});
+
+describe('parseAmount (pack and serving sizes)', () => {
+  test('millilitres, centilitres and litres become ml', () => {
+    expect(parseAmount('330 ml')).toEqual({ amount: 330, kind: 'ml' });
+    expect(parseAmount('75 cl')).toEqual({ amount: 750, kind: 'ml' });
+    expect(parseAmount('1,5 L')).toEqual({ amount: 1500, kind: 'ml' });
+    expect(parseAmount('12 fl oz')).toEqual({ amount: 354.9, kind: 'ml' });
+  });
+  test('grams and kilograms become g', () => {
+    expect(parseAmount('400 g')).toEqual({ amount: 400, kind: 'g' });
+    expect(parseAmount('1 kg')).toEqual({ amount: 1000, kind: 'g' });
+  });
+  test('finds the size inside longer text', () => {
+    expect(parseAmount('1 can (330 ml)')).toEqual({ amount: 330, kind: 'ml' });
+    expect(parseAmount('6 x 250 ml')).toEqual({ amount: 250, kind: 'ml' });
+  });
+  test('no size, or a size of zero, gives null', () => {
+    expect(parseAmount('')).toBeNull();
+    expect(parseAmount('one bottle')).toBeNull();
+    expect(parseAmount('0 ml')).toBeNull();
+    expect(parseAmount(undefined)).toBeNull();
+  });
+});
+
+describe('food or drink', () => {
+  test('categories decide first', () => {
+    expect(isDrinkProduct({ categories_tags: ['en:beverages', 'en:sodas'] })).toBe(true);
+    expect(isDrinkProduct({ categories_tags: ['en:waters'] })).toBe(true);
+    expect(isDrinkProduct({ categories_tags: ['en:snacks', 'en:biscuits'] })).toBe(false);
+  });
+  test('sauces and oils sold in ml are still food', () => {
+    expect(isDrinkProduct({ categories_tags: ['en:condiments', 'en:sauces'], quantity: '250 ml' })).toBe(false);
+    expect(isDrinkProduct({ categories_tags: ['en:oils', 'en:beverages'], quantity: '1 l' })).toBe(false);
+  });
+  test('with no categories at all, a size in ml means drink and a size in g means food', () => {
+    expect(isDrinkProduct({ quantity: '330 ml' })).toBe(true);
+    expect(isDrinkProduct({ serving_size: '250 ml' })).toBe(true);
+    expect(isDrinkProduct({ quantity: '400 g' })).toBe(false);
+    expect(isDrinkProduct({})).toBe(false);
+    expect(isDrinkProduct(null)).toBe(false);
+  });
+  test('a drink is measured in ml with its bottle size and serving', () => {
+    const p = nutritionFromProduct({ product_name: 'Cola', categories_tags: ['en:beverages'], quantity: '330 ml', serving_size: '250 ml', nutriments: { 'energy-kcal_100g': 42, carbohydrates_100g: 10.6 } });
+    expect(p.isDrink).toBe(true);
+    expect(p.unit).toBe('ml');
+    expect(p.packAmount).toBe(330);
+    expect(p.servingAmount).toBe(250);
+  });
+  test('a food keeps grams and ignores a size given in the wrong unit', () => {
+    const p = nutritionFromProduct({ product_name: 'Cereal', categories_tags: ['en:breakfast-cereals'], quantity: '375 g', serving_size: '1 cup (240 ml)', nutriments: { 'energy-kcal_100g': 380 } });
+    expect(p.isDrink).toBe(false);
+    expect(p.unit).toBe('g');
+    expect(p.packAmount).toBe(375);
+    expect(p.servingAmount).toBeNull();
+  });
+  test('lookup asks Open Food Facts for the fields needed to tell food from drink', async () => {
+    let url = '';
+    await lookupBarcode('5449000000996', async (u) => { url = u; return { ok: true, json: async () => ({ status: 0 }) }; });
+    expect(url).toContain('categories_tags');
+    expect(url).toContain('quantity');
   });
 });
 

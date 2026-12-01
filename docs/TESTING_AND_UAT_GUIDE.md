@@ -22,9 +22,9 @@ period.test.js	Day / Week / Month / Year logic: Monday weeks, month lengths and 
 xlsxWriter.test.js	Excel file structure (ZIP, CRC, sheets, styles), character escaping, emoji, CSV quoting and formula protection	19
 database.test.js	Every table has row level security, admin role cannot be self-assigned, admin functions closed to non-admins, feedback and inquiry rules	12
 config.test.js	No microphone permission in the build config; the camera plugin does not bring the microphone	5
-foodLookup.test.js	Barcode look-up, nutrition scaling and cleaning of the AI answer	20
+foodLookup.test.js	Barcode look-up, food-or-drink detection, pack sizes, nutrition scaling and cleaning of the AI answer	30
 
-Total: 94 tests. They were run once with a stand-in runner (results are in Test_Results.xlsx, sheet Automated (Jest)) and checked by breaking the code on purpose to make sure the tests fail when they should. Run npm test yourself to confirm with real Jest. If a result differs, update the sheet.
+Total: 104 tests. They were run once with a stand-in runner (results are in Test_Results.xlsx, sheet Automated (Jest)) and checked by breaking the code on purpose to make sure the tests fail when they should. Run npm test yourself to confirm with real Jest. If a result differs, update the sheet.
 
 What these do not cover: screens and buttons, Supabase over the network, and phone behaviour. Those are the manual tests below.
 

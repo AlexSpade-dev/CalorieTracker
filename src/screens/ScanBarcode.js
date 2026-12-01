@@ -14,41 +14,61 @@ const MESSAGES = {
   nonutrition: 'This product is in the database but has no calorie information.',
   network: 'Could not reach the food database. Check your internet connection and try again.',
 };
+const unitOf = (kind) => (kind === 'drink' ? 'ml' : 'g');
 
-// Scan (phone) or type (web) a barcode, look the product up in Open Food Facts, pick the amount, add it to the log.
+// Scan (phone) or type (web) a barcode, look the product up in Open Food Facts,
+// work in grams for food and millilitres for drinks, then add it to the log.
 export default function ScanBarcode({ visible, onClose, onAdd, defaultMeal = 'Snack' }) {
   const [manual, setManual] = useState('');
   const [active, setActive] = useState(true);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState(null);
+  const [kind, setKind] = useState('food'); // 'food' | 'drink'
   const [err, setErr] = useState('');
-  const [grams, setGrams] = useState('100');
+  const [amount, setAmount] = useState('100');
   const [meal, setMeal] = useState(defaultMeal);
 
-  const reset = () => { setManual(''); setFound(null); setErr(''); setActive(true); setBusy(false); setMeal(defaultMeal); };
+  const reset = () => { setManual(''); setFound(null); setErr(''); setActive(true); setBusy(false); setMeal(defaultMeal); setKind('food'); };
   useEffect(() => { if (visible) reset(); }, [visible]);
+
+  // default amount for a kind: the product's own serving when it is in the same unit, otherwise a sensible round number
+  const startAmount = (p, k) => String(Math.round(p && p.unit === unitOf(k) && p.servingAmount ? p.servingAmount : k === 'drink' ? 250 : 100));
 
   const search = async (raw) => {
     if (busy) return;
     setBusy(true); setErr(''); setActive(false);
     try {
       const r = await lookupBarcode(raw);
-      if (r.product) { setFound(r.product); setGrams(String(Math.round(r.product.servingG || 100))); }
+      if (r.product) { const k = r.product.isDrink ? 'drink' : 'food'; setFound(r.product); setKind(k); setAmount(startAmount(r.product, k)); }
       else setErr(MESSAGES[r.error] || MESSAGES.network);
     } catch (e) { setErr(MESSAGES.network); }
     setBusy(false);
   };
 
-  const g = Math.max(0, +grams || 0);
+  const switchKind = (k) => { if (k === kind || !found) return; setKind(k); setAmount(startAmount(found, k)); };
+
+  const unit = unitOf(kind);
+  const isDrink = kind === 'drink';
+  const g = Math.max(0, +amount || 0);
   const n = found ? scale(found.per100, g) : null;
+  const noCalories = !!found && found.per100.kcal <= 0;
   const add = () => {
-    if (!found || !n || !g) return;
-    const name = (found.brand ? `${found.name} (${found.brand})` : found.name).slice(0, 80);
-    onAdd({ meal, name, kcal: n.kcal, protein: n.protein, carbs: n.carbs, fats: n.fats });
+    if (!found || !n || !g || n.kcal <= 0) return;
+    const base = found.brand ? `${found.name} (${found.brand})` : found.name;
+    onAdd({ meal, name: `${base} - ${Math.round(g)} ${unit}`.slice(0, 80), kcal: n.kcal, protein: n.protein, carbs: n.carbs, fats: n.fats });
   };
 
+  // quick amounts: the product's serving and whole pack, then round numbers (no duplicates)
+  const quick = [];
+  const push = (label, v) => { const r = Math.round(v); if (r > 0 && !quick.some((q) => q[1] === r)) quick.push([label, r]); };
+  if (found && found.unit === unit) {
+    if (found.servingAmount) push(`1 serving (${Math.round(found.servingAmount)} ${unit})`, found.servingAmount);
+    if (found.packAmount) push(`${isDrink ? 'Whole bottle/can' : 'Whole pack'} (${Math.round(found.packAmount)} ${unit})`, found.packAmount);
+  }
+  (isDrink ? [100, 250, 330, 500] : [50, 100, 200]).forEach((v) => push(`${v} ${unit}`, v));
+
   return (
-    <FullScreen visible={visible} onClose={onClose} title="Scan Barcode" subtitle="Look up a packaged food">
+    <FullScreen visible={visible} onClose={onClose} title="Scan Barcode" subtitle="Look up a packaged food or drink">
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 50 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {!found ? (
           <>
@@ -68,21 +88,35 @@ export default function ScanBarcode({ visible, onClose, onAdd, defaultMeal = 'Sn
         ) : (
           <>
             <View style={{ padding: 16, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: border }}>
-              <Row><Icon n="check_circle" s={18} c={C.green} /><T w="bold" s={11} c={C.green} style={{ marginLeft: 6 }}>PRODUCT FOUND</T></Row>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Row><Icon n="check_circle" s={18} c={C.green} /><T w="bold" s={11} c={C.green} style={{ marginLeft: 6 }}>PRODUCT FOUND</T></Row>
+                <Row style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(121,209,255,0.12)' }}>
+                  <Icon n={isDrink ? 'local_drink' : 'restaurant'} s={14} c={C.primary} />
+                  <T w="bold" s={11} c={C.primary} style={{ marginLeft: 5 }}>{isDrink ? 'DRINK' : 'FOOD'}</T>
+                </Row>
+              </Row>
               <T w="bold" s={18} style={{ marginTop: 8 }}>{found.name}</T>
               {found.brand ? <T s={12} c={C.onSurfaceVariant}>{found.brand}</T> : null}
               <Row style={{ marginTop: 10, flexWrap: 'wrap' }}>
                 {[['kcal', found.per100.kcal], ['Protein', `${found.per100.protein}g`], ['Carbs', `${found.per100.carbs}g`], ['Fat', `${found.per100.fats}g`]].map(([l, v]) => (
-                  <View key={l} style={{ marginRight: 14 }}><T w="bold" s={14}>{v}</T><T s={9} c={C.outline}>{l} / 100 g</T></View>
+                  <View key={l} style={{ marginRight: 14 }}><T w="bold" s={14}>{v}</T><T s={9} c={C.outline}>{l} / 100 {unit}</T></View>
                 ))}
               </Row>
             </View>
 
-            <Field label="How much did you eat? (grams)" value={grams} onChangeText={(v) => setGrams(v.replace(/[^0-9.]/g, '').slice(0, 6))} keyboardType="numeric" maxLength={6}
-              right={<T s={12} c={C.outline}>g</T>} style={{ marginTop: 16, marginBottom: 8 }} />
+            {/* detected automatically, but the user can correct it */}
+            <Row style={{ marginTop: 12, padding: 3, borderRadius: 12, backgroundColor: C.bg, borderWidth: 1, borderColor: border }}>
+              {[['food', 'Food (grams)'], ['drink', 'Drink (ml)']].map(([k, l]) => { const on = kind === k; return (
+                <Pressable key={k} onPress={() => switchKind(k)} style={{ flex: 1, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.primary : 'transparent' }}>
+                  <T w="bold" s={12} c={on ? C.onPrimaryContainer : C.onSurfaceVariant}>{l}</T></Pressable>); })}
+            </Row>
+            <T s={10} c={C.outline} style={{ marginTop: 6 }}>Wrong guess? Tap the other one to change the unit.</T>
+
+            <Field label={isDrink ? 'How much did you drink? (ml)' : 'How much did you eat? (grams)'} value={amount} onChangeText={(v) => setAmount(v.replace(/[^0-9.]/g, '').slice(0, 6))} keyboardType="numeric" maxLength={6}
+              right={<T s={12} c={C.outline}>{unit}</T>} style={{ marginTop: 14, marginBottom: 8 }} />
             <Row style={{ flexWrap: 'wrap' }}>
-              {[...(found.servingG ? [[`1 serving (${Math.round(found.servingG)} g)`, found.servingG]] : []), ['50 g', 50], ['100 g', 100], ['200 g', 200]].map(([l, v]) => (
-                <Pressable key={l} onPress={() => setGrams(String(Math.round(v)))} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(121,209,255,0.08)', borderWidth: 1, borderColor: 'rgba(121,209,255,0.25)', marginRight: 8, marginBottom: 8 }}>
+              {quick.map(([l, v]) => (
+                <Pressable key={l} onPress={() => setAmount(String(v))} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(121,209,255,0.08)', borderWidth: 1, borderColor: 'rgba(121,209,255,0.25)', marginRight: 8, marginBottom: 8 }}>
                   <T w="semibold" s={11} c={C.primary}>{l}</T></Pressable>
               ))}
             </Row>
@@ -98,6 +132,7 @@ export default function ScanBarcode({ visible, onClose, onAdd, defaultMeal = 'Sn
               <T w="extrabold" s={34} c={C.primary}>{n ? n.kcal : 0}<T s={14} c={C.primary}> kcal</T></T>
               <T s={11} c={C.onSurfaceVariant}>Protein {n ? n.protein : 0} g - Carbs {n ? n.carbs : 0} g - Fat {n ? n.fats : 0} g</T>
             </View>
+            {noCalories ? <T s={11} c={C.onSurfaceVariant} style={{ marginTop: 10, textAlign: 'center' }}>This {isDrink ? 'drink' : 'food'} has no calories, so there is nothing to add to the calorie log.</T> : null}
 
             <CTA title={`Add to Daily Log (${n ? n.kcal : 0} kcal)`} icon="add_task" disabled={!g || !n || n.kcal <= 0} onPress={add} style={{ marginTop: 16 }} />
             <Pressable onPress={reset} style={{ alignItems: 'center', paddingTop: 14 }}><T w="semibold" s={13} c={C.onSurfaceVariant}>Scan another product</T></Pressable>
