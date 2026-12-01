@@ -129,6 +129,8 @@ export default function App() {
   const [activeDays, setActiveDays] = useState([]); // days on which a meal was logged
   const [seen, setSeen] = useState([]); // notification ids already opened
   const [quick, setQuick] = useState(false);
+  const [recipeQ, setRecipeQ] = useState(''); // search text shared by the Dashboard search bar and the Recipes screen
+  const [searchFocus, setSearchFocus] = useState(false); // true when the Recipes tab was opened by typing on the Dashboard
   const [pending, setPending] = useState(null);
   const [goalHit, setGoalHit] = useState(false);
   const [goalDemo, setGoalDemo] = useState(false);
@@ -404,14 +406,19 @@ export default function App() {
     />
   );
   else {
-    const common = { tab, onTab: (t) => { if (t !== 'Log' && !isToday) pickDay(dayKey()); setTab(t); } };
+    const common = { tab, onTab: (t) => { if (t !== 'Log' && !isToday) pickDay(dayKey()); setSearchFocus(false); setTab(t); } };
+    // typing on the Dashboard moves to the Recipes tab, which shows the results and keeps the keyboard open
+    const onSearch = (text) => {
+      setRecipeQ(text);
+      if (text.trim() && tab !== 'Recipes') { common.onTab('Recipes'); setSearchFocus(true); }
+    };
     body = (
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         {tab === 'Log' && <Dashboard {...common} split={split} name={user.name} goal={goal} goalType={gType} baseBurn={burn} meals={meals} water={water}
-          viewDay={viewDay} activeDays={activeDays} onPickDay={pickDay}
+          viewDay={viewDay} activeDays={activeDays} onPickDay={pickDay} search={recipeQ} onSearch={onSearch}
           onAddWater={guard((ml) => { setWater((w) => w + ml); saveWater(ml); say('Action confirmed', 'Update saved successfully.'); })}
           onLogMeal={guard(attempt)} onQuickAdd={guard(() => setQuick(true))} />}
-        {tab === 'Recipes' && <Recipes {...common} goalType={gType} remaining={Math.max(0, goal - consumed)} proteinLeft={proteinLeft} onAddRecipe={guard(attempt)} />}
+        {tab === 'Recipes' && <Recipes {...common} q={recipeQ} onQ={setRecipeQ} autoFocusSearch={searchFocus} goalType={gType} remaining={Math.max(0, goal - consumed)} proteinLeft={proteinLeft} onAddRecipe={guard(attempt)} />}
         {tab === 'Analytics' && <Analytics {...common} split={split} history={history} live={uid.current ? null : { meals, water }} onUpdateMeal={updateMeal} onDeleteMeal={deleteMeal} goal={goal} baseBurn={burn} weight={+user.profile?.weight || null} targetWeight={+user.profile?.target || null} />}
         {tab === 'Profile' && <Profile {...common} user={user} goal={goal} goalType={gType} projection={projection} photo={photo} onPick={pickPhoto} onRemovePhoto={() => setPhoto(null)} onSignOut={doSignOut} onDeleteAccount={doDeleteAccount}
           onPreviewOverdraft={() => setPending({ meal: 'Snack', name: 'Late Night Ramen Bowl', kcal: Math.max(goal - consumed, 0) + 180, carbs: 72, protein: 24, fats: 22, sub: 'Tonkotsu Broth • 1 serving (480g)' })}

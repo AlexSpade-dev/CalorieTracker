@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { Field } from '../components/Field';
@@ -31,7 +31,7 @@ function OverRing({ size, stroke, children }) {
   );
 }
 
-export default function Dashboard({ split = { c: 40, p: 30, f: 30 }, name, goal, meals, water, waterGoal = 2500, tab, onTab, onAddWater, onLogMeal, onQuickAdd, viewDay, activeDays = [], onPickDay, goalType = 'lose', baseBurn = 1820, toast }) {
+export default function Dashboard({ split = { c: 40, p: 30, f: 30 }, name, goal, meals, water, waterGoal = 2500, tab, onTab, onAddWater, onLogMeal, onQuickAdd, search = '', onSearch = () => {}, viewDay, activeDays = [], onPickDay, goalType = 'lose', baseBurn = 1820, toast }) {
   const [dlg, setDlg] = useState(null);
   const consumed = meals.reduce((n, m) => n + m.kcal, 0);
   const rawLeft = goal - consumed;
@@ -63,6 +63,12 @@ export default function Dashboard({ split = { c: 40, p: 30, f: 30 }, name, goal,
             <T s={12} c={C.onSurfaceVariant} style={{ marginTop: 3 }}>{today} • {SUBTITLE[goalType] || SUBTITLE.lose}</T>
           </View>
           <Pressable onPress={() => setDlg('cal')} hitSlop={8} accessibilityLabel="Open calendar" style={({ pressed }) => ({ width: 38, height: 38, borderRadius: 12, backgroundColor: isToday ? C.surface : 'rgba(121,209,255,0.16)', borderWidth: 1, borderColor: isToday ? border : C.primary, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}><Icon n="calendar_today" s={17} c={C.primary} /></Pressable>
+        </Row>
+        {/* recipe search: typing here jumps to the Recipes tab (the search text is shared through App.js) */}
+        <Row style={{ marginBottom: 16, paddingHorizontal: 12, height: 46, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: border }}>
+          <Icon n="search" s={19} c={C.outline} />
+          <TextInput value={search} onChangeText={onSearch} placeholder="Search recipes or ingredients..." placeholderTextColor="rgba(136,146,154,0.7)" autoCorrect={false} returnKeyType="search" accessibilityLabel="Search recipes" style={{ flex: 1, color: C.text, fontFamily: 'PlusJakartaSans_400Regular', fontSize: 13, marginHorizontal: 8 }} />
+          {search ? <Pressable onPress={() => onSearch('')} hitSlop={8} accessibilityLabel="Clear search"><Icon n="close" s={18} c={C.outline} /></Pressable> : null}
         </Row>
         {!isToday && (
           <Row style={{ justifyContent: 'space-between', padding: 12, borderRadius: 14, backgroundColor: 'rgba(121,209,255,0.1)', borderWidth: 1, borderColor: 'rgba(121,209,255,0.3)', marginBottom: 14 }}>

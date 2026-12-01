@@ -123,6 +123,18 @@ $$;
 
 -- Usage from the app:  select public.current_streak();
 
+-- 9) Recipe favorites (Recipes tab: heart = 'like', bookmark = 'save')
+-- One row per recipe per kind. recipe_id is text because it holds the API's recipe id (or an offline sample id).
+-- `recipe` is a small snapshot (name, photo, macros, ingredient names) so the Favorites / Saved views work without the API.
+create table public.recipe_favorites (
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  recipe_id  text not null,
+  kind       text not null check (kind in ('like','save')),
+  recipe     jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, recipe_id, kind)
+);
+
 -- ---------- Security: each user can only see and change their own rows ----------
 alter table public.profiles   enable row level security;
 alter table public.meals      enable row level security;
@@ -130,11 +142,13 @@ alter table public.water_logs enable row level security;
 alter table public.weigh_ins  enable row level security;
 alter table public.recipes    enable row level security;
 alter table public.daily_activity enable row level security;
+alter table public.recipe_favorites enable row level security;
 
 create policy "own profile"  on public.profiles   for all using (id = auth.uid())      with check (id = auth.uid());
 create policy "own meals"    on public.meals      for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own water"    on public.water_logs for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own weigh-ins" on public.weigh_ins for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own recipe favorites" on public.recipe_favorites for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own activity" on public.daily_activity for select using (user_id = auth.uid());
 create policy "recipes readable by signed-in users" on public.recipes for select using (auth.role() = 'authenticated');
 
